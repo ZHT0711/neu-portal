@@ -33,7 +33,7 @@
       },
       {
         "path": "README.md",
-        "sha256": "C035D1E73FD228811B486346E0227C9824131F3B20788F9736B40DF4DBD785FB"
+        "sha256": "0A6212316A10422E62ED062CCF7FD4043CCCF39E7EC3F5B6DF9999E3D488B62C"
       },
       {
         "path": "tsconfig.json",
@@ -116,11 +116,17 @@
         "sha256": "321D43133AE380329F19EEDAF4DB53D586E9FE70219DD46D01427AFE6645F723"
       },
       {
+        "path": "tools/smoke-session.cjs",
+        "sha256": "C5BDAE98E64D0510D9840DACCC3F0FC966771C6A796E48117C60AA4CEFE24CA7"
+      },
+      {
         "path": "tools/smoke-ui.cjs",
         "sha256": "BB1D1193ED7A9B7A2F09C74932978196E3C125991431C64F4E6396B55CFB66CB"
       }
     ],
-    "accountLoginVerified": false
+    "accountLoginVerified": false,
+    "nativeSessionChecks": 5,
+    "syntheticRestarts": 2
   },
   "artifacts": [
     {

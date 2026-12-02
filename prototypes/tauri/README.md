@@ -42,6 +42,8 @@ Rust 测试覆盖服务地址边界、Cookie 域/路径/安全属性/过期、CA
 
 `tools/smoke-native.cjs` 检查实际 Release EXE 的嵌入资源、本地桥、地址限制、独立认证窗口、远程原生调用拒绝、Cookie API 响应与清除会话。它要求空的原型会话，并以认证域下的离线页面替身检查权限，不执行真实学校认证。运行该检查时，仅为被测 EXE 进程设置 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9237`，随后运行 `node tools/smoke-native.cjs`。调试端口不写入生产配置。
 
+`tools/smoke-session.cjs` 进一步以合成资料验证两次独立进程启动后的 DPAPI 快照和原生 Cookie 恢复。它拒绝已有原型会话，只在离线页面替身中检查认证 Cookie；通过 `NEU_NATIVE_EXE` 指定被测 EXE。清理时只删除本次创建的合成快照，不操作其他用户资料。
+
 最终验证记录见 Flutter 仓库的 `outputs/login-performance-20261202.md`。测试与截图输出在本工程的 `outputs/`，未纳入源码。
 
 ## 当前范围

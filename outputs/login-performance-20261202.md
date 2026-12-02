@@ -36,7 +36,7 @@
 
 ## Tauri Windows 原型
 
-开发工程为 `E:/NEUPortal-tauri`；可独立构建的源码快照放在仓库 [prototypes/tauri](../prototypes/tauri/README.md)。26 个源码/配置/图标文件逐个核对哈希一致，快照目录额外执行 `npm ci`、前端 build 与 `cargo check --locked` 通过。
+开发工程为 `E:/NEUPortal-tauri`；可独立构建的源码快照放在仓库 [prototypes/tauri](../prototypes/tauri/README.md)。27 个源码/配置/图标文件逐个核对哈希一致，快照目录额外执行 `npm ci`、前端 build 与 `cargo check --locked` 通过。
 
 已实现 59 项离线服务目录、首页/分类/搜索、官方 CAS 独立认证窗口、受限服务窗口、门户个人资料读取、DPAPI CurrentUser 加密会话、启动本地恢复。Windows 原生 WebView2 桥保留 host-only、域、Path、有效期、HttpOnly、Secure、SameSite；HTTP 重定向吸收新票据。同步失败保留同一会话的旧资料，票据变化后清除旧账号资料。清除会话会使在途同步失效并关闭远程窗口。
 
@@ -48,6 +48,7 @@
 - Cargo check：通过；Release Rust 测试 **8 项通过**，含 Cookie 域/路径/过期、CAS service、资料解析/隔离、DPAPI 往返与篡改检测。
 - 独立 Chrome 检查 **11 项通过**：首页、59 项目录、搜索、空结果、中文组合输入、Ctrl+K、分类重置、920px 布局、返回首页、无外部请求、无页面异常。
 - 最终 Release EXE 的原生检查 **7 项通过**：生产内嵌资源、本地 IPC、拒绝非目录地址、独立认证窗口、远程 IPC 拒绝、原生 Cookie 查询完成、清除本地会话。
+- 合成加密会话检查 **5 项通过**：DPAPI 密文、启动本机资料、原生 Cookie 恢复、独立进程重启后再恢复、清除删除快照。连续两次启动均保留 host-only、`Path=/tpass`、Secure、HttpOnly 和有效期；没有向学校提交合成票据。
 - 原生检查在 CAS 域下使用离线页面替身，无真实账号认证。调试端口仅通过被测进程的环境变量启用，不进入产品配置。
 
 Windows EXE：`E:/NEUPortal-tauri/outputs/neu-portal-tauri-0.1.0.exe`，**13,479,424 字节**，SHA-256：
