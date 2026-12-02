@@ -82,6 +82,40 @@ void main() {
     });
   }
 
+  test(
+    'agenda merge sorts unsorted input and preserves consecutive merging',
+    () {
+      final date = DateTime(2026, 10, 26);
+      CourseOccurrence occurrence(int start, int end, String name) =>
+          CourseOccurrence(
+            date,
+            CourseSlot(
+              weekday: 1,
+              startMinutes: start,
+              endMinutes: end,
+              name: name,
+              room: 'R',
+              teacher: 'T',
+            ),
+          );
+
+      final sorted = [
+        occurrence(510, 555, 'Calculus'),
+        occurrence(565, 610, 'Calculus'),
+        occurrence(700, 745, 'Lab'),
+      ];
+      final unsorted = [sorted[2], sorted[1], sorted[0]];
+
+      for (final input in [sorted, unsorted]) {
+        final merged = input.mergeConsecutive();
+        expect(merged.map((item) => item.slot.name), ['Calculus', 'Lab']);
+        expect(merged.first.slot.startMinutes, 510);
+        expect(merged.first.slot.endMinutes, 610);
+        expect(merged.last.slot.startMinutes, 700);
+      }
+    },
+  );
+
   test('service catalog assignments are immutable snapshots', () {
     final state = AppState();
     addTearDown(state.dispose);
@@ -280,6 +314,45 @@ void main() {
     );
 
     platformTest(
+      '$platform: category search indexes remain correct after switching',
+      platform,
+      (tester) async {
+        phone(tester);
+        final state = AppState()
+          ..apps = [
+            const PortalApp(name: 'Alpha app', url: '', category: 'Alpha'),
+            const PortalApp(name: 'Beta app', url: '', category: 'Beta'),
+          ]
+          ..services = [];
+        addTearDown(state.dispose);
+        await tester.pumpWidget(
+          AppScope(
+            state: state,
+            child: const MaterialApp(home: ServicesPage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Alpha'));
+        await tester.pumpAndSettle();
+
+        final search = find.descendant(
+          of: find.byType(AdaptiveSearchField),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(search, 'app');
+        await tester.pumpAndSettle();
+        expect(find.text('Alpha app'), findsOneWidget);
+        expect(find.text('Beta app'), findsNothing);
+
+        await tester.tap(find.text('Beta'));
+        await tester.pumpAndSettle();
+        expect(find.text('Beta app'), findsOneWidget);
+        expect(find.text('Alpha app'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    platformTest(
       '$platform: replacing the portal catalogs refreshes search indexes',
       platform,
       (tester) async {
@@ -333,6 +406,9 @@ void main() {
         expect(find.text('New topic'), findsOneWidget);
         expect(find.text('Old topic'), findsNothing);
         await tester.tap(find.text('New category'));
+        await tester.pumpAndSettle();
+        expect(find.text('Shared updated app'), findsOneWidget);
+        await tester.enterText(search, '');
         await tester.pumpAndSettle();
         expect(find.text('Shared updated app'), findsOneWidget);
         expect(tester.takeException(), isNull);

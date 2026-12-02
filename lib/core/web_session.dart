@@ -30,13 +30,15 @@ Future<List<Map<String, dynamic>>?> readNativeSessionCookies({Uri? landing}) asy
   }
 }
 
-Future<void> restoreNativeSessionCookies(
+Future<bool> restoreNativeSessionCookies(
   List<Map<String, dynamic>> cookies,
 ) async {
   try {
     await _channel.invokeMethod<void>('restore', cookies);
+    return true;
   } on MissingPluginException {
-    // Desktop/test hosts have no WebView. Mobile builds register this channel.
+    // Desktop/test hosts have no native bridge; callers may use plugin fallback.
+    return false;
   }
 }
 

@@ -21,6 +21,7 @@ import '../core/platform_style.dart';
 import '../core/theme.dart';
 import '../core/web_policy.dart';
 import '../core/web_cookies.dart';
+import '../core/web_session.dart';
 import '../core/webvpn.dart';
 import '../core/browser_bridge.dart';
 import '../core/learning.dart';
@@ -667,7 +668,7 @@ class _WebViewPageState extends State<WebViewPage> {
     try {
       final state = AppScope.of(context);
       if (!widget.loginMode || _currentUri.toString() == kNeuCasLoginUrl) {
-        await state.prepareBrowserAccess(force: true);
+        await state.prepareBrowserAccess(url: _currentUri.toString());
         if (!mounted) return;
         if (widget.loginMode) {
           final portal = state.browserURL(kPortalBase);
@@ -680,7 +681,8 @@ class _WebViewPageState extends State<WebViewPage> {
       }
       // 网页登录与业务页共用原生 Cookie 存储，不把已有 HttpOnly/路径 Cookie
       // 降为普通的根路径 Cookie 再覆盖回去。
-      if (state.mode == SessionMode.live && !state.usesWebSession) {
+      if (state.mode == SessionMode.live && !state.usesWebSession &&
+          !await restoreNativeSessionCookies(state.browserSessionCookies())) {
         final manager = WebViewCookieManager();
         for (final cookie in state.browserCookies()) {
           await manager.setCookie(WebViewCookie(name: cookie.name,

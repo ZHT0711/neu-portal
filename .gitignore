@@ -15,6 +15,7 @@ build/
 *.log
 __pycache__/
 outputs/ipa-check-*/
+outputs/releases/
 
 # Android（含机器本地路径）
 android/local.properties

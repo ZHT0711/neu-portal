@@ -34,6 +34,8 @@ class _ServicesPageState extends State<ServicesPage> {
   List<String?>? _indexedAppDescriptions;
   List<PortalApp>? _categorizedAppsSource;
   List<String> _categories = const ['全部'];
+  Map<String, List<PortalApp>> _appsByCategory = const {};
+  Map<String, List<int>> _appIndexesByCategory = const {};
   List<ServiceSection>? _indexedServicesSource;
   List<List<({ServiceEntry entry, String name})>> _indexedServices = [];
 
@@ -41,14 +43,27 @@ class _ServicesPageState extends State<ServicesPage> {
     if (identical(_categorizedAppsSource, apps)) return;
 
     final counts = <String, int>{};
-    for (final app in apps) {
+    final appsByCategory = <String, List<PortalApp>>{};
+    final appIndexesByCategory = <String, List<int>>{};
+    for (var i = 0; i < apps.length; i++) {
+      final app = apps[i];
       if (app.category.isNotEmpty) {
         counts[app.category] = (counts[app.category] ?? 0) + 1;
+        (appsByCategory[app.category] ??= []).add(app);
+        (appIndexesByCategory[app.category] ??= []).add(i);
       }
     }
     final categories = counts.keys.toList()
       ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
     _categories = ['全部', ...categories];
+    _appsByCategory = {
+      for (final entry in appsByCategory.entries)
+        entry.key: List.unmodifiable(entry.value),
+    };
+    _appIndexesByCategory = {
+      for (final entry in appIndexesByCategory.entries)
+        entry.key: List.unmodifiable(entry.value),
+    };
     _categorizedAppsSource = apps;
   }
 
@@ -60,13 +75,21 @@ class _ServicesPageState extends State<ServicesPage> {
     final descriptions = cached
         ? _indexedAppDescriptions!
         : List<String?>.filled(apps.length, null);
+    final categoryIndexes = _category == '全部'
+        ? null
+        : _appIndexesByCategory[_category] ?? const <int>[];
+    final indexes = categoryIndexes ?? Iterable<int>.generate(apps.length);
     final matches = <PortalApp>[];
 
     if (cached) {
-      for (var i = 0; i < apps.length; i++) {
+      for (final i in indexes) {
         final app = apps[i];
-        if (_category != '全部' && app.category != _category) continue;
-        if (names[i].contains(query)) {
+        var name = names[i];
+        if (name.isEmpty) {
+          name = app.name.toLowerCase();
+          names[i] = name;
+        }
+        if (name.contains(query)) {
           matches.add(app);
           continue;
         }
@@ -74,11 +97,10 @@ class _ServicesPageState extends State<ServicesPage> {
         if (description.contains(query)) matches.add(app);
       }
     } else {
-      for (var i = 0; i < apps.length; i++) {
+      for (final i in indexes) {
         final app = apps[i];
         final name = app.name.toLowerCase();
         names[i] = name;
-        if (_category != '全部' && app.category != _category) continue;
         if (name.contains(query)) {
           matches.add(app);
           continue;
@@ -143,10 +165,7 @@ class _ServicesPageState extends State<ServicesPage> {
       if (_category == '全部') {
         apps = s.apps;
       } else {
-        apps = [
-          for (final app in s.apps)
-            if (app.category == _category) app,
-        ];
+        apps = _appsByCategory[_category] ?? const <PortalApp>[];
       }
       if (!identical(_indexedAppsSource, s.apps)) {
         _indexedAppsSource = null;
