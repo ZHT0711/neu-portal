@@ -19,7 +19,7 @@
 | 设置 | 个人资料、深浅系统主题、6色/动态颜色可用平台、界面偏好、辅助功能/减少动态、退出 | 待完成 |
 | 自适应 | 桌面侧栏/手机底栏、大字体/窄屏/键盘/读屏语义/触感、保留页签状态、隐藏页面无联网副作用 | 待完成 |
 | 离线演示 | 明确演示标识、完整现有快照、演示与真实账号数据隔离、离线启动/缓存 | 待完成 |
-| 平台交付 | Windows运行包、Android构建及原生Cookie桥、iOS工程/云构建验证、Web离线预览；逐项记录实测范围 | Windows release no-bundle EXE 已构建（16,798,720 bytes，SHA-256 `3FD0EF8D6F9F14661D2DB3E309D8AB99113DA87BDF831AA69F09DDF80D9418AF`），仅debug隔离版经native smoke；Android arm64 debug APK已构建（SHA-256 `E83442B7062C26DC34D8D8C527B1537A5751E7AB40F2CECA03BA49695D7F102B`）；无Android设备/模拟器、iOS未构建运行，安装包签名/安装升级未验收 |
+| 平台交付 | Windows运行包、Android构建及原生Cookie桥、iOS工程/云构建验证、Web离线预览；逐项记录实测范围 | Windows release no-bundle EXE 已构建（16,798,720 bytes，SHA-256 `3FD0EF8D6F9F14661D2DB3E309D8AB99113DA87BDF831AA69F09DDF80D9418AF`），仅debug隔离版经native smoke；Android arm64 debug APK已在移动身份缓存修复后重建（SHA-256 `AAFA52C296F48D8D00BA5CF9E110D935FD01851EC2A9E6FC136D5B11B6544B89`）；无Android设备/模拟器，iOS未构建运行，安装包签名/安装升级未验收 |
 
 ## 模块协作接口
 

@@ -441,11 +441,21 @@ pub(crate) async fn capture_login_state(
         } else {
             durable_non_account_data(&previous.data)
         },
-        ..previous
+        ..previous.clone()
     };
-    crate::write_current_state(&app, &state, revision)?;
     let sync = fetch_portal_profile(&mut state).await;
     if let Ok(profile) = &sync {
+        if !same_account
+            && previous
+                .profile
+                .as_ref()
+                .is_some_and(|old| crate::same_profile_account(old, profile))
+        {
+            // Cookie values can rotate during a same-account web login. Restore
+            // account-scoped caches only after the fresh profile proves identity.
+            state.data = previous.data.clone();
+            state.credentials = previous.credentials.clone();
+        }
         state.profile = Some(profile.clone());
     }
     crate::write_current_state(&app, &state, revision)?;
@@ -521,6 +531,54 @@ mod tests {
             expires: None,
             same_site: None,
         }
+    }
+
+    #[test]
+    fn profile_identity_uses_uid_when_available_and_xgh_as_fallback() {
+        let old = Profile {
+            uid: "uid-1".into(),
+            xgh: "xgh-1".into(),
+            ..Profile::default()
+        };
+        assert!(crate::same_profile_account(
+            &old,
+            &Profile {
+                uid: "uid-1".into(),
+                xgh: "different".into(),
+                ..Profile::default()
+            }
+        ));
+        assert!(!crate::same_profile_account(
+            &old,
+            &Profile {
+                uid: "uid-2".into(),
+                xgh: "xgh-1".into(),
+                ..Profile::default()
+            }
+        ));
+        let fallback = Profile {
+            xgh: "xgh-1".into(),
+            ..Profile::default()
+        };
+        assert!(crate::same_profile_account(
+            &fallback,
+            &Profile {
+                xgh: "xgh-1".into(),
+                ..Profile::default()
+            }
+        ));
+    }
+
+    #[test]
+    fn login_identity_accepts_uid_or_student_number() {
+        let profile = Profile {
+            uid: "uid-1".into(),
+            xgh: "20260042".into(),
+            ..Profile::default()
+        };
+        assert!(crate::profile_matches_login(&profile, "uid-1"));
+        assert!(crate::profile_matches_login(&profile, "20260042"));
+        assert!(!crate::profile_matches_login(&profile, "other"));
     }
 
     #[test]

@@ -178,6 +178,18 @@ fn host_only_default() -> bool {
 
 pub(crate) type CookieKey = (String, Option<String>, String);
 
+pub(crate) fn same_profile_account(left: &Profile, right: &Profile) -> bool {
+    if !left.uid.is_empty() || !right.uid.is_empty() {
+        return !left.uid.is_empty() && left.uid == right.uid;
+    }
+    !left.xgh.is_empty() && left.xgh == right.xgh
+}
+
+pub(crate) fn profile_matches_login(profile: &Profile, login: &str) -> bool {
+    let login = login.trim();
+    !login.is_empty() && (profile.uid == login || profile.xgh == login)
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct StoredState {
     pub(crate) cookies: Vec<StoredCookie>,
@@ -1340,7 +1352,7 @@ async fn authenticate_password(
     let same_account = state
         .profile
         .as_ref()
-        .is_some_and(|profile| profile.xgh == username.trim());
+        .is_some_and(|profile| profile_matches_login(profile, &username));
     let preferences = durable_non_account_data(&state.data);
     let result = auth::password(&mut state, &username, &password, remember).await?;
     if result["requiresSecondAuth"] != true && !state.cookies.iter().any(is_auth_cookie) {
