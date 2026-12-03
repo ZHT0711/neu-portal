@@ -1,5 +1,6 @@
 mod auth;
 mod browser_data;
+#[cfg_attr(not(mobile), allow(dead_code))]
 mod mobile_session;
 mod portal;
 mod transport;
@@ -178,6 +179,7 @@ fn host_only_default() -> bool {
 
 pub(crate) type CookieKey = (String, Option<String>, String);
 
+#[allow(dead_code)]
 pub(crate) fn same_profile_account(left: &Profile, right: &Profile) -> bool {
     if !left.uid.is_empty() || !right.uid.is_empty() {
         return !left.uid.is_empty() && left.uid == right.uid;
