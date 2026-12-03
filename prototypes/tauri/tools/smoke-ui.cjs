@@ -9,57 +9,268 @@ const { chromium } = require('playwright');
   const page = await context.newPage();
   const errors = [];
   const external = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('request', (request) => {
-    if (!new URL(request.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) external.push(request.url());
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const hostname = new URL(request.url()).hostname;
+    if (!/^(127\.0\.0\.1|localhost)$/.test(hostname)) external.push(request.url());
   });
   const output = path.resolve(__dirname, '../outputs');
   fs.mkdirSync(output, { recursive: true });
+  const base = process.env.NEU_PREVIEW_URL || 'http://127.0.0.1:1421';
   try {
-    await page.goto(process.env.NEU_PREVIEW_URL || 'http://127.0.0.1:1420', { waitUntil: 'networkidle' });
+    await page.goto(base, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /一站抵达/ }).waitFor();
     const count = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../src/services.json'), 'utf8')).length;
-    assert.equal(await page.locator('.catalog-section .service-card').count(), count);
+    const expectedDirectoryCount = count + 3;
+    assert.equal(await page.locator('.catalog-results .service-card:visible').count(), expectedDirectoryCount);
+    for (const localOnly of ['微软office办公', '福昕高级PDF', '宿舍服务']) await page.getByRole('button', { name: new RegExp(`打开${localOnly}`) }).first().waitFor();
     await page.screenshot({ path: path.join(output, 'home.png'), fullPage: true });
-    await page.getByRole('button', { name: '学校统一认证', exact: true }).click();
-    await page.getByText('桌面认证与会话保护仅在 Windows Tauri 应用中启用。', { exact: true }).waitFor();
-    await page.getByRole('button', { name: /服务大厅/, exact: false }).first().click();
-    await page.getByRole('heading', { name: '服务大厅', exact: true }).waitFor();
-    const input = page.getByRole('searchbox', { name: '搜索校园服务' });
-    await input.fill('教务');
-    assert.ok(await page.locator('.catalog-section .service-card').count() > 0);
-    assert.ok((await page.locator('.catalog-section').innerText()).includes('教务系统'));
-    await input.fill('nothing-matches-20261202');
-    await page.getByText('没有找到匹配服务，试试更短的关键词。').waitFor();
-    await input.fill('');
-    const composed = await input.evaluate((element) => {
+
+    const topSearch = page.locator('.topbar input[data-search="true"]');
+    const retainedCatalogCard = await page.locator('.catalog-results [data-catalog-item]').first().elementHandle();
+    const startScroll = await page.evaluate(() => window.scrollY);
+    await topSearch.fill('教务');
+    assert.ok(await page.locator('.catalog-results .service-card:visible').count() > 0);
+    assert.match(await page.locator('.catalog-results').innerText(), /教务系统/);
+    assert.equal(await retainedCatalogCard.evaluate(element => element.isConnected), true, 'search filters existing catalog cards without rebuilding the page');
+    assert.ok(Math.abs(await page.evaluate(() => window.scrollY) - startScroll) < 2, 'search retains the current scroll position');
+    assert.ok(await page.locator('.catalog-results .service-card:visible').count() > 0, 'search updates the home catalog results');
+    await topSearch.fill('nothing-matches-20261203');
+    await page.getByText('没有匹配结果', { exact: true }).first().waitFor();
+    await topSearch.fill('');
+    const composed = await topSearch.evaluate(element => {
       element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
       element.value = '教';
       element.dispatchEvent(new InputEvent('input', { bubbles: true, data: '教', isComposing: true }));
-      const retainedDuringComposition = element.isConnected;
+      const retained = element.isConnected;
       element.value = '教务';
       element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '教务' }));
-      return retainedDuringComposition;
+      return retained;
     });
-    assert.ok(composed, 'IME input must retain its DOM node until composition ends');
-    assert.equal(await input.inputValue(), '教务');
-    await input.fill('');
-    await page.getByRole('button', { name: '教学学习', exact: true }).click();
+    assert.equal(composed, true);
+    assert.equal(await topSearch.inputValue(), '教务');
     await page.keyboard.press('Control+k');
-    assert.ok(await input.evaluate((element) => element === document.activeElement));
-    await page.getByRole('button', { name: '全部', exact: true }).click();
-    assert.equal(await page.locator('.catalog-section .service-card').count(), count);
+    assert.ok(await page.locator('input[data-search="true"]').first().evaluate(element => element === document.activeElement));
+    await page.locator('[data-action="go:services"]').first().click();
+    await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    const serviceSearch = page.locator('input[data-search="true"]').last();
+    await serviceSearch.fill('教务');
+    assert.ok(await page.locator('.directory-grid .service-card').count() > 0);
+    await page.locator('.category-chips .chip').filter({ hasText: '全部' }).first().click();
+    await serviceSearch.fill('');
+    assert.equal(await page.locator('.directory-grid .service-card:visible').count(), expectedDirectoryCount);
     await page.screenshot({ path: path.join(output, 'services.png'), fullPage: true });
-    await page.setViewportSize({ width: 920, height: 660 });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'minimum desktop size must not overflow horizontally');
-    await page.getByRole('link', { name: 'NEU', exact: true }).click();
-    await page.getByRole('heading', { name: /一站抵达/ }).waitFor();
+
+    await page.locator('[data-action="toggle-demo"]').click();
+    await page.locator('.notice').filter({ hasText: '离线示例已开启：数据来自随包演示快照，不是账号实时信息。' }).waitFor();
+    assert.equal(await page.locator('.directory-grid .service-card:visible').count(), expectedDirectoryCount + 1);
+    await page.getByRole('button', { name: /打开数字党校/ }).waitFor();
+    await page.locator('[data-action="go:home"]').first().click();
+    await page.getByRole('heading', { name: /校园日常/ }).waitFor();
+    assert.equal(await page.locator('.data-card').count(), 4, 'demo snapshot renders the four migrated campus data cards');
+    await page.locator('[data-action="go:services"]').first().click();
+    await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    const hotTerm = await page.locator('.hot-searches .chip').first().innerText();
+    await page.locator('.hot-searches .chip').first().click();
+    assert.equal(await page.locator('input[data-search="true"]').first().inputValue(), hotTerm);
+    assert.equal(await page.locator('.hot-searches:visible').count(), 0, 'hot searches hide while querying');
+    await page.locator('input[data-search="true"]').first().fill('no-local-match-20261203');
+    await page.getByText('没有匹配结果', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /在学校智慧搜索中查询/ }).click();
+    await page.locator('.notice').filter({ hasText: '浏览器预览不会导航到校园服务' }).waitFor();
+    await page.locator('input[data-search="true"]').first().fill('');
+    await page.locator('[data-action="go:schedule"]').first().click();
+    await page.getByRole('heading', { name: '课程日历', exact: true }).waitFor();
+    const planner = page.locator('form[data-form="planner"]');
+    await planner.locator('input[name="name"]').fill('测试本地提醒');
+    await planner.locator('input[name="dateIso"]').fill('2026-10-27');
+    await planner.locator('input[name="start"]').fill('10:00');
+    await planner.locator('input[name="end"]').fill('11:00');
+    await planner.locator('input[name="room"]').fill('图书馆');
+    await planner.getByRole('button', { name: '添加日程', exact: true }).click();
+    await page.locator('.notice').filter({ hasText: '本地日程已添加。' }).waitFor();
+    assert.equal(await page.locator('[data-action="delete-event"]').count(), 1);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('neu-workstation-events') || '[]').map(item => item.name)), ['测试本地提醒']);
+    await page.locator('[data-action="delete-event"]').click();
+    await page.locator('.notice').filter({ hasText: '本地日程已删除。' }).waitFor();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('neu-workstation-events') || '[]')), []);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'planner fits narrow mobile viewport');
+    const plannerBox = await planner.boundingBox();
+    assert.ok(plannerBox && plannerBox.x + plannerBox.width <= 390, 'planner form stays inside viewport');
+    await page.setViewportSize({ width: 1280, height: 860 });
+
+    await page.locator('[data-action="go:grades"]').first().click();
+    await page.getByRole('heading', { name: '成绩记录', exact: true }).waitFor();
+    assert.match(await page.locator('.main-content').innerText(), /示例|成绩记录|课程名称/);
+    await page.locator('[data-action="go:card"]').first().click();
+    await page.getByRole('heading', { name: '校园卡', exact: true }).waitFor();
+    assert.match(await page.locator('.main-content').innerText(), /示例|校园卡/);
+    await page.locator('[data-action="go:learning"]').first().click();
+    await page.getByRole('heading', { name: '学习任务', exact: true }).waitFor();
+    assert.match(await page.locator('.main-content').innerText(), /示例|学习任务/);
+    await page.locator('[data-action="go:settings"]').first().click();
+    await page.getByRole('heading', { name: '账户与设置', exact: true }).waitFor();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.locator('select[data-setting="theme"]').selectOption('system');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark', 'system theme follows the OS preference');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.locator('select[data-setting="accent"]').selectOption('rose');
+    assert.equal(await page.locator('html').getAttribute('data-accent'), 'rose');
+    await page.locator('select[data-setting="interface"]').selectOption('ios');
+    assert.equal(await page.locator('html').getAttribute('data-interface'), 'ios');
+    await page.locator('input[data-setting="reducedMotion"]').check();
+    assert.ok(Number.parseFloat(await page.locator('button.primary').first().evaluate(element => getComputedStyle(element).transitionDuration)) < 0.001);
+    await page.locator('input[data-setting="largeText"]').check();
+    assert.equal(await page.locator('html').getAttribute('data-text-scale'), 'large');
+    await page.getByRole('button', { name: '保存本机偏好', exact: true }).click();
+    await page.locator('.notice').filter({ hasText: '本机偏好已保存。' }).waitFor();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('neu-workstation-preferences') || '{}')), { theme: 'system', accent: 'rose', reducedMotion: true, largeText: true, interfaceStyle: 'ios' });
+
+    const mobileContext = await browser.newContext({ viewport: { width: 1000, height: 820 }, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36' });
+    await mobileContext.addInitScript(() => {
+      window.isTauri = true;
+      window.__accentCalls = 0;
+      window.__TAURI_INTERNALS__ = { invoke: async command => {
+        if (command === 'load_local_state') return { hasSession: false, profile: null, data: {}, accessMode: 'auto', vpnOn: false };
+        if (command === 'get_system_accent') { window.__accentCalls++; return { accent: '#123456' }; }
+        throw new Error(`unexpected accent fixture command: ${command}`);
+      } };
+    });
+    const mobilePage = await mobileContext.newPage();
+    await mobilePage.goto(base, { waitUntil: 'networkidle' });
+    await mobilePage.locator('[data-action="go:settings"]').first().click();
+    await mobilePage.locator('select[data-setting="accent"]').selectOption('system');
+    await mobilePage.waitForFunction(() => window.__accentCalls === 1 && document.documentElement.style.getPropertyValue('--accent') === '#123456');
+    await mobilePage.close(); await mobileContext.close();
+
+    const nativeContext = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    await nativeContext.addInitScript(() => {
+      const accountA = { hasSession: true, profile: { uid: 'fixture-user-a', sid: 'A-001', name: '测试用户甲' }, data: {}, accessMode: 'auto', vpnOn: false };
+      const accountB = { hasSession: true, profile: { uid: 'fixture-user-b', sid: 'B-002', name: '测试用户乙' }, data: {}, accessMode: 'auto', vpnOn: false };
+      const signedOut = { hasSession: false, profile: null, data: {}, accessMode: 'auto', vpnOn: false };
+      let activeLocal = accountA;
+      const mooc = { accountKey: 'mooc-fixture', courses: [{ id: 'NEU-1', termId: '1', title: '算法课程', url: 'https://www.icourse163.org/learn/NEU-1?tid=1' }], assignments: [
+        { id: 'm1', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Alpha homework', kind: '作业', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: '2099-01-01T00:00:00Z', completed: false },
+        { id: 'm2', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Beta quiz', kind: '测验', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: null, completed: true },
+        { id: 'm3', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Gamma overdue', kind: '作业', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: '2020-01-01T00:00:00Z', completed: false },
+      ], refreshedCourseKeys: ['NEU-1.1'], warnings: [] };
+      const staleMooc = { ...mooc, assignments: mooc.assignments.map(task => ({ ...task, title: `stale ${task.title}` })) };
+      const chaoxing = { accountKey: 'chaoxing-fixture', courses: [{ id: '10', termId: '20', title: '数据结构', url: 'https://mooc1.chaoxing.com/course/10' }], assignments: [
+        { id: 'x1', courseKey: '10.20', courseTitle: '数据结构', title: 'CX pending task', kind: '任务点', url: 'https://mooc1.chaoxing.com/course/10', deadline: '2099-01-01T00:00:00Z', completed: false },
+      ], refreshedCourseKeys: ['10.20'], warnings: [] };
+      const cg = { assignments: [
+        { id: 'c1', title: 'CG Pending Alpha', loaded: false, expectedProblemCount: 1, problems: [{ id: 'p1', title: '题目一', url: 'http://neucsecg.neu.edu.cn/assignment/one.jsp', statusText: '未提交' }] },
+        { id: 'c2', title: 'CG done Beta', loaded: true, expectedProblemCount: 1, problems: [{ id: 'p2', title: '题目二', url: 'http://neucsecg.neu.edu.cn/assignment/two.jsp', statusText: '共有测试数据：1 测试数据1 完全正确' }] },
+      ], warnings: [] };
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = { invoke: async (command, args = {}) => {
+        if (command === 'load_local_state' || command === 'refresh_portal_session') return activeLocal;
+        if (command === 'clear_local_session') { activeLocal = signedOut; return signedOut; }
+        if (command === 'capture_login_state') return activeLocal;
+        if (command === 'authenticate_password') { activeLocal = accountB; return { result: 'ok', state: accountB }; }
+        if (command === 'portal_dashboard') {
+          if (window.__delayNextDashboard) { window.__delayNextDashboard = false; window.__dashboardPending = true; return new Promise(resolve => { window.__resolveDashboard = () => resolve({ profile: accountA.profile }); }); }
+          return activeLocal.profile ? { profile: activeLocal.profile } : {};
+        }
+        if (command === 'portal_week') return [];
+        if (command === 'open_service') return `${args.name}-window`;
+        if (command === 'collect_browser_data') {
+          if (window.__delayNextCollect) { window.__delayNextCollect = false; window.__collectPending = true; return new Promise(resolve => { window.__resolveCollect = () => resolve(staleMooc); }); }
+          return args.target === 'mooc' ? mooc : args.target === 'chaoxing' ? chaoxing : cg;
+        }
+        if (command === 'save_data') return activeLocal;
+        throw new Error(`unexpected mocked command: ${command}`);
+      } };
+    });
+    const nativePage = await nativeContext.newPage();
+    await nativePage.goto(base, { waitUntil: 'networkidle' });
+    await nativePage.locator('[data-action="go:learning"]').first().click();
+    await nativePage.locator('[data-action="learning-open:mooc"]').click();
+    await nativePage.locator('[data-action="learning-sync:mooc"]').click();
+    await nativePage.getByText('Alpha homework', { exact: true }).waitFor();
+    await nativePage.locator('[data-action^="learning-course:"]').click();
+    await nativePage.locator('.notice').filter({ hasText: '已在服务窗口打开：课程' }).waitFor();
+    const learningInput = nativePage.locator('input[data-learning-search="true"]');
+    const retainedTask = await nativePage.locator('[data-learning-task]').first().elementHandle();
+    await learningInput.fill('Alpha');
+    assert.equal(await nativePage.locator('[data-learning-task]:visible').count(), 1, 'learning search filters existing task rows immediately');
+    assert.equal(await retainedTask.evaluate(element => element.isConnected), true, 'learning search keeps existing task DOM connected');
+    assert.ok(await learningInput.evaluate(element => element === document.activeElement), 'learning search retains input focus');
+    await learningInput.fill('no-learning-match');
+    assert.equal(await nativePage.locator('[data-learning-task]:visible').count(), 0);
+    await nativePage.getByText('当前筛选下没有任务', { exact: true }).waitFor();
+    await learningInput.fill('');
+    await nativePage.locator('[data-action="learning-filter:completed"]').click();
+    assert.equal(await nativePage.locator('[data-learning-task]:visible').count(), 1);
+    assert.match(await nativePage.locator('[data-learning-task]:visible').innerText(), /Beta quiz/);
+    await nativePage.locator('[data-action="learning-filter:overdue"]').click();
+    assert.equal(await nativePage.locator('[data-learning-task]:visible').count(), 1);
+    assert.match(await nativePage.locator('[data-learning-task]:visible').innerText(), /Gamma overdue/);
+    await nativePage.locator('[data-action="learning-platform:chaoxing"]').click();
+    assert.equal(await nativePage.locator('[data-learning-task]').count(), 0, 'reports remain platform scoped');
+    await nativePage.locator('[data-action="learning-open:chaoxing"]').click();
+    await nativePage.locator('[data-action="learning-sync:chaoxing"]').click();
+    await nativePage.getByText('CX pending task', { exact: true }).waitFor();
+    await nativePage.locator('[data-action="learning-platform:mooc"]').click();
+    assert.equal(await nativePage.getByText('Gamma overdue', { exact: true }).count(), 1, 'switching platforms preserves the other platform report');
+    await nativePage.locator('[data-action="learning-platform:cg"]').click();
+    await nativePage.locator('[data-action="learning-open:cg"]').click();
+    await nativePage.locator('[data-action="learning-sync:cg"]').click();
+    await nativePage.getByText('CG Pending Alpha', { exact: true }).waitFor();
+    await nativePage.locator('[data-action="learning-filter:completed"]').click();
+    assert.equal(await nativePage.locator('[data-learning-task]:visible').count(), 1);
+    await nativePage.evaluate(() => { window.__delayNextDashboard = true; });
+    await nativePage.locator('[data-action="go:home"]').first().click();
+    await nativePage.waitForFunction(() => window.__dashboardPending === true);
+    await nativePage.locator('[data-action="go:settings"]').first().click();
+    await nativePage.locator('.password-disclosure > summary').click();
+    await nativePage.locator('input[name="username"]').fill('B-002');
+    await nativePage.locator('input[name="password"]').fill('fixture-only');
+    await nativePage.locator('.login-form button[type="submit"]').click();
+    await nativePage.locator('.notice').filter({ hasText: '认证请求已完成。' }).waitFor();
+    assert.match(await nativePage.locator('.account-profile').innerText(), /测试用户乙/);
+    await nativePage.evaluate(() => window.__resolveDashboard?.());
+    await nativePage.waitForTimeout(30);
+    assert.match(await nativePage.locator('.account-profile').innerText(), /测试用户乙/, 'late dashboard response from prior account is ignored');
+    assert.doesNotMatch(await nativePage.locator('.account-profile').innerText(), /测试用户甲/);
+    await nativePage.locator('[data-action="go:learning"]').first().click();
+    assert.equal(await nativePage.locator('[data-learning-task]').count(), 0, 'account switch clears reports from the prior identity');
+    await nativePage.locator('[data-action="learning-platform:mooc"]').click();
+    await nativePage.evaluate(() => { window.__delayNextCollect = true; window.__collectPending = false; });
+    await nativePage.locator('[data-action="learning-sync:mooc"]').click();
+    await nativePage.waitForFunction(() => window.__collectPending === true);
+    await nativePage.locator('[data-action="learning-sync:mooc"]').click();
+    await nativePage.getByText('Alpha homework', { exact: true }).waitFor();
+    await nativePage.evaluate(() => window.__resolveCollect?.());
+    await nativePage.waitForTimeout(30);
+    assert.equal(await nativePage.getByText('stale Alpha homework', { exact: true }).count(), 0, 'a superseded same-account learning sync cannot overwrite the latest report');
+    await nativePage.evaluate(() => { window.__delayNextCollect = true; window.__collectPending = false; });
+    await nativePage.locator('[data-action="learning-sync:mooc"]').click();
+    await nativePage.waitForFunction(() => window.__collectPending === true);
+    await nativePage.locator('[data-action="go:settings"]').first().click();
+    nativePage.once('dialog', dialog => dialog.accept());
+    await nativePage.locator('[data-action="clear-session"]').first().click();
+    await nativePage.evaluate(() => window.__resolveCollect?.());
+    await nativePage.locator('[data-action="go:learning"]').first().click();
+    assert.equal(await nativePage.locator('[data-learning-task]').count(), 0, 'late sync response cannot repopulate state after logout');
+    await nativePage.close(); await nativeContext.close();
+
+    await page.setViewportSize({ width: 700, height: 720 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile layout must not overflow');
+    await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true });
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
-    const evidence = { passed: true, services: count, browser: browser.version(), checks: ['home', 'catalog', 'search', 'empty results', 'IME composition', 'Ctrl K', 'category reset', '920px layout', 'return home', 'no external requests', 'no page exceptions'] };
+    const evidence = {
+      passed: true,
+      services: expectedDirectoryCount,
+      browser: browser.version(),
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+    };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));
   } finally {
     await browser.close();
   }
-})().catch((error) => { console.error(error); process.exitCode = 1; });
+})().catch(error => { console.error(error); process.exitCode = 1; });

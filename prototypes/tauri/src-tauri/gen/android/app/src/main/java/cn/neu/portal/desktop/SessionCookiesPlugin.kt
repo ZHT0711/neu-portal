@@ -1,0 +1,502 @@
+package cn.neu.portal.desktop
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.Plugin
+import org.json.JSONObject
+import java.net.URI
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+@InvokeArg
+class ReadCookiesArgs {
+  var urls: List<String> = emptyList()
+}
+
+@InvokeArg
+class SessionArgs {
+  var session: String = ""
+}
+
+@InvokeArg
+class CookieListArgs {
+  var cookies: List<Map<String, Any?>> = emptyList()
+}
+
+@TauriPlugin
+class SessionCookiesPlugin(
+  private val activity: Activity,
+) : Plugin(activity) {
+  private val ui = Handler(Looper.getMainLooper())
+  private var loginDialog: Dialog? = null
+  private var loginWebView: WebView? = null
+  private var serviceDialog: Dialog? = null
+  private var serviceWebView: WebView? = null
+
+  override fun load(webView: WebView) {
+    restorePersistedCookies()
+  }
+
+  @Command
+  fun systemAccent(invoke: Invoke) {
+    try {
+      val colorId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activity.resources.getIdentifier("system_accent1_600", "color", "android") else 0
+      val color = if (colorId != 0) activity.getColor(colorId) else Color.rgb(53, 83, 162)
+      invoke.resolveObject(mapOf("accent" to String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF and color)))
+    } catch (_: Exception) {
+      invoke.resolveObject(mapOf("accent" to "#3553A2"))
+    }
+  }
+
+  @Command
+  fun openLogin(invoke: Invoke) {
+    val requested = invoke.getArgs().optString("url")
+    if (!isTrustedLoginUrl(requested)) {
+      invoke.reject("认证地址不受信任")
+      return
+    }
+    ui.post {
+      try {
+        loginDialog?.dismiss()
+        val webView =
+          WebView(activity).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient =
+              object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                  view: WebView,
+                  request: WebResourceRequest,
+                ): Boolean = !isTrustedUrl(request.url.toString())
+              }
+          }
+        val close = Button(activity).apply { text = "完成并返回应用" }
+        val layout =
+          LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+            addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52))
+            addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+          }
+        val dialog =
+          Dialog(activity).apply {
+            setContentView(layout)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setOnDismissListener { if (loginWebView === webView) loginWebView = null }
+          }
+        close.setOnClickListener { dialog.dismiss() }
+        loginWebView = webView
+        loginDialog = dialog
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        webView.loadUrl(requested)
+        invoke.resolve()
+      } catch (_: Exception) {
+        invoke.reject("无法打开学校认证页")
+      }
+    }
+  }
+
+  @Command
+  fun openService(invoke: Invoke) {
+    val url = invoke.getArgs().optString("url")
+    val title = invoke.getArgs().optString("name", "校园服务")
+    if (!isAllowedServiceUrl(url)) { invoke.reject("该服务地址不受信任"); return }
+    ui.post {
+      try {
+        serviceDialog?.dismiss()
+        val webView = WebView(activity).apply {
+          settings.javaScriptEnabled = true
+          settings.domStorageEnabled = true
+          CookieManager.getInstance().setAcceptCookie(true)
+          webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
+          }
+        }
+        val close = Button(activity).apply { text = "返回智慧东大 · $title" }
+        val back = Button(activity).apply { text = "‹"; isEnabled = false }
+        val forward = Button(activity).apply { text = "›"; isEnabled = false }
+        val reload = Button(activity).apply { text = "↻" }
+        val controls = LinearLayout(activity).apply {
+          orientation = LinearLayout.HORIZONTAL
+          addView(close, LinearLayout.LayoutParams(0, 52, 4f))
+          addView(back, LinearLayout.LayoutParams(0, 52, 1f))
+          addView(forward, LinearLayout.LayoutParams(0, 52, 1f))
+          addView(reload, LinearLayout.LayoutParams(0, 52, 1f))
+        }
+        val layout = LinearLayout(activity).apply {
+          orientation = LinearLayout.VERTICAL
+          setBackgroundColor(Color.WHITE)
+          addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52))
+          addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        val dialog = Dialog(activity).apply {
+          setContentView(layout)
+          window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+          setOnDismissListener { if (serviceWebView === webView) serviceWebView = null }
+        }
+        close.setOnClickListener { dialog.dismiss() }
+        back.setOnClickListener { if (webView.canGoBack()) webView.goBack() }
+        forward.setOnClickListener { if (webView.canGoForward()) webView.goForward() }
+        reload.setOnClickListener { webView.reload() }
+        webView.webViewClient = object : WebViewClient() {
+          override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
+          override fun onPageFinished(view: WebView, url: String) {
+            back.isEnabled = view.canGoBack()
+            forward.isEnabled = view.canGoForward()
+          }
+        }
+        serviceWebView = webView; serviceDialog = dialog
+        dialog.show(); dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        webView.loadUrl(url); invoke.resolve()
+      } catch (_: Exception) { invoke.reject("无法打开校园服务页面") }
+    }
+  }
+
+  @Command
+  fun closeService(invoke: Invoke) {
+    ui.post { serviceDialog?.dismiss(); serviceDialog = null; serviceWebView = null; invoke.resolve() }
+  }
+
+  @Command
+  fun readCookies(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ReadCookiesArgs::class.java)
+      val urls = args.urls.filter(::isTrustedUrl).distinct()
+      val manager = CookieManager.getInstance()
+      val records = LinkedHashMap<String, Map<String, Any?>>()
+      for (url in urls) {
+        val uri = URI(url)
+        val host = uri.host?.lowercase() ?: continue
+        val path = uri.rawPath?.takeIf { it.startsWith('/') } ?: "/"
+        // CookieManager exposes name/value pairs, not origin/path/expiry metadata.
+        // Keep the record host-only and request-path scoped (never widen its scope).
+        val raw = manager.getCookie(url) ?: continue
+        for (pair in raw.split(';')) {
+          val split = pair.trim().indexOf('=')
+          if (split <= 0) continue
+          val name = pair.trim().substring(0, split)
+          val value = pair.trim().substring(split + 1)
+          if (name.isBlank() || value.isBlank() || value.length > 16_384) continue
+          val record =
+            mapOf<String, Any?>(
+              "name" to name,
+              "value" to value,
+              "domain" to host,
+              "path" to path,
+              "secure" to true,
+              "http_only" to true,
+              "host_scope" to host,
+              "host_only" to true,
+              "expires" to null,
+              "same_site" to null,
+            )
+          records["$host|$path|$name|$value"] = record
+        }
+      }
+      invoke.resolveObject(mapOf("cookies" to records.values.toList()))
+    } catch (_: Exception) {
+      invoke.reject("无法安全读取校园 Cookie")
+    }
+  }
+
+  @Command
+  fun restoreCookies(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(CookieListArgs::class.java)
+      applyCookies(args.cookies, deleting = false) { success ->
+        if (success) invoke.resolve() else invoke.reject("无法恢复校园 Cookie")
+      }
+    } catch (_: Exception) {
+      invoke.reject("无法恢复校园 Cookie")
+    }
+  }
+
+  @Command
+  fun clearCookies(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(CookieListArgs::class.java)
+      applyCookies(args.cookies, deleting = true) { success ->
+        if (success) invoke.resolve() else invoke.reject("无法清除校园 Cookie")
+      }
+    } catch (_: Exception) {
+      invoke.reject("无法清除校园 Cookie")
+    }
+  }
+
+  @Command
+  fun writeSession(invoke: Invoke) {
+    try {
+      val session = invoke.parseArgs(SessionArgs::class.java).session
+      require(session.isNotBlank() && session.toByteArray(Charsets.UTF_8).size <= MAX_SESSION_BYTES)
+      val plain = session.toByteArray(Charsets.UTF_8)
+      try {
+        val encrypted = encrypt(plain)
+        val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        encrypted.fill(0)
+        val saved =
+          activity
+            .getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+            .edit()
+            .putString(SESSION_KEY, encoded)
+            .commit()
+        require(saved)
+      } finally {
+        plain.fill(0)
+      }
+      invoke.resolve()
+    } catch (_: Exception) {
+      invoke.reject("设备 Keystore 加密保存失败")
+    }
+  }
+
+  @Command
+  fun readSession(invoke: Invoke) {
+    try {
+      val encoded = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getString(SESSION_KEY, null)
+      val session =
+        encoded?.let {
+          val plain = decrypt(Base64.decode(it, Base64.DEFAULT))
+          try {
+            String(plain, Charsets.UTF_8)
+          } finally {
+            plain.fill(0)
+          }
+        }
+      invoke.resolveObject(mapOf("session" to session))
+    } catch (_: Exception) {
+      invoke.reject("无法解密设备会话；请重新登录")
+    }
+  }
+
+  @Command
+  fun clearSession(invoke: Invoke) {
+    try {
+      val cleared =
+        activity
+          .getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+          .edit()
+          .remove(SESSION_KEY)
+          .commit()
+      require(cleared)
+      invoke.resolve()
+    } catch (_: Exception) {
+      invoke.reject("无法清除设备加密会话")
+    }
+  }
+
+  @Command
+  fun closeLogin(invoke: Invoke) {
+    ui.post {
+      loginDialog?.dismiss()
+      loginDialog = null
+      loginWebView = null
+      invoke.resolve()
+    }
+  }
+
+  private fun applyCookies(
+    cookies: List<Map<String, Any?>>,
+    deleting: Boolean,
+    done: (Boolean) -> Unit,
+  ) {
+    val manager = CookieManager.getInstance()
+    val entries =
+      cookies.mapNotNull { cookie ->
+        val name = cookie["name"] as? String ?: return@mapNotNull null
+        val value = cookie["value"] as? String ?: return@mapNotNull null
+        val host =
+          (cookie["host_scope"] as? String ?: cookie["domain"] as? String)
+            ?.trimStart('.')
+            ?.lowercase() ?: return@mapNotNull null
+        val path = cookie["path"] as? String ?: "/"
+        if (!allowedHost(host) || !validName(name) || !validValue(value) || !path.startsWith('/')) return@mapNotNull null
+        val domain = cookie["domain"] as? String
+        val hostOnly = cookie["host_only"] as? Boolean ?: false
+        val url = "https://$host$path"
+        val attrs =
+          buildString {
+            append(name).append('=').append(if (deleting) "" else value)
+            if (!hostOnly && domain != null) append("; Domain=").append(domain)
+            append("; Path=").append(path)
+            if (deleting) {
+              append("; Max-Age=0")
+            } else {
+              if (cookie["secure"] as? Boolean != false) append("; Secure")
+              if (cookie["http_only"] as? Boolean != false) append("; HttpOnly")
+              (cookie["expires"] as? Number)?.toLong()?.let {
+                append("; Expires=").append(
+                  java.text
+                    .SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
+                    .apply {
+                      timeZone = java.util.TimeZone.getTimeZone("GMT")
+                    }.format(java.util.Date(it * 1000)),
+                )
+              }
+              (cookie["same_site"] as? String)?.let { append("; SameSite=").append(it) }
+            }
+          }
+        url to attrs
+      }
+    if (entries.isEmpty()) {
+      done(true)
+      return
+    }
+    var remaining = entries.size
+    var success = true
+    for ((url, value) in entries) {
+      manager.setCookie(url, value) { accepted ->
+        success = success && accepted
+        remaining--
+        if (remaining == 0) {
+          manager.flush()
+          done(success)
+        }
+      }
+    }
+  }
+
+  private fun restorePersistedCookies() {
+    try {
+      val encoded = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getString(SESSION_KEY, null) ?: return
+      val session =
+        JSONObject(
+          decrypt(Base64.decode(encoded, Base64.DEFAULT)).let { plain ->
+            try {
+              String(plain, Charsets.UTF_8)
+            } finally {
+              plain.fill(0)
+            }
+          },
+        )
+      val cookies = session.optJSONArray("cookies") ?: return
+      val records = mutableListOf<Map<String, Any?>>()
+      for (i in 0 until cookies.length()) {
+        val item = cookies.optJSONObject(i) ?: continue
+        val map = item.keys().asSequence().associateWith { key -> item.opt(key) }
+        records += map
+      }
+      applyCookies(records, deleting = false) { }
+    } catch (_: Exception) {
+      // A stale/unreadable encrypted snapshot is never replaced with plaintext.
+    }
+  }
+
+  private fun encrypt(plain: ByteArray): ByteArray {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, key())
+    val encrypted = cipher.doFinal(plain)
+    return ByteBuffer
+      .allocate(4 + cipher.iv.size + encrypted.size)
+      .putInt(cipher.iv.size)
+      .put(cipher.iv)
+      .put(encrypted)
+      .array()
+  }
+
+  private fun decrypt(blob: ByteArray): ByteArray {
+    require(blob.size > 4)
+    val input = ByteBuffer.wrap(blob)
+    val nonceSize = input.int
+    require(nonceSize in 12..16 && input.remaining() > nonceSize)
+    val nonce = ByteArray(nonceSize).also(input::get)
+    val encrypted = ByteArray(input.remaining()).also(input::get)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, nonce))
+    return cipher.doFinal(encrypted)
+  }
+
+  private fun key(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(
+      KeyGenParameterSpec
+        .Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setRandomizedEncryptionRequired(true)
+        .build(),
+    )
+    return generator.generateKey()
+  }
+
+  private fun isAllowedServiceUrl(raw: String): Boolean =
+    try {
+      val uri = URI(raw)
+      val host = uri.host?.trimEnd('.')?.lowercase() ?: return false
+      val standardPort = if (uri.scheme == "https") uri.port == -1 || uri.port == 443 else uri.scheme == "http" && (uri.port == -1 || uri.port == 80)
+      val neu = host == "neu.edu.cn" || host.endsWith(".neu.edu.cn")
+      val approved = listOf("icourse163.org", "chaoxing.com", "moe.gov.cn", "most.gov.cn", "nsfc.gov.cn", "scholar.edu.cn").any { host == it || host.endsWith(".$it") }
+      val legacy = uri.scheme == "http" && when (host to uri.port) {
+        "210.30.206.130" to -1, "219.216.96.91" to -1, "210.30.202.96" to 8080, "219.216.96.64" to -1,
+        "210.30.202.99" to -1, "210.30.206.223" to 8088, "219.216.96.4" to -1, "210.30.200.57" to -1 -> true
+        else -> false
+      }
+      uri.userInfo == null && (standardPort && (neu || approved) || legacy)
+    } catch (_: Exception) { false }
+
+  private fun isTrustedUrl(raw: String): Boolean =
+    try {
+      val uri = URI(raw)
+      uri.scheme == "https" && (uri.port == -1 || uri.port == 443) &&
+        uri.userInfo == null && uri.host != null && allowedHost(uri.host.lowercase())
+    } catch (_: Exception) {
+      false
+    }
+
+  private fun isTrustedLoginUrl(raw: String): Boolean =
+    try {
+      val uri = URI(raw)
+      uri.scheme == "https" && (uri.port == -1 || uri.port == 443) &&
+        uri.host?.lowercase() == "pass.neu.edu.cn" && uri.path == "/tpass/login" && uri.userInfo == null
+    } catch (_: Exception) {
+      false
+    }
+
+  private fun allowedHost(host: String): Boolean =
+    host == "neu.edu.cn" || host.endsWith(".neu.edu.cn") ||
+      host == "icourse163.org" || host.endsWith(".icourse163.org") ||
+      host == "chaoxing.com" || host.endsWith(".chaoxing.com")
+
+  private fun validName(value: String): Boolean =
+    value.isNotEmpty() &&
+      value.all {
+        it.code < 128 && (it.isLetterOrDigit() || "!#$%&'*+-.^_`|~".contains(it))
+      }
+
+  private fun validValue(value: String): Boolean =
+    value.length <= 16_384 &&
+      value.none {
+        it == ';' || it == '\r' || it == '\n' || it.code < 0x20
+      }
+
+  companion object {
+    private const val PREFS = "neu_portal_encrypted_session"
+    private const val SESSION_KEY = "ciphertext_v1"
+    private const val KEY_ALIAS = "cn.neu.portal.session.v1"
+    private const val MAX_SESSION_BYTES = 1_048_576
+  }
+}
