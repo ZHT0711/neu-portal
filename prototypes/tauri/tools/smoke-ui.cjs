@@ -285,7 +285,13 @@ const { chromium } = require('playwright');
       profile: staleProfile,
       news: [{ date: staleToday, title: '上次缓存快讯' }],
       todos: [{ title: '上次缓存待办', time: '本周', percent: 25 }],
-      dataCards: [{ name: '缓存统计', value: '1', unit: '项' }],
+      dataCards: [
+        { name: '缓存统计一', value: '1', unit: '项' },
+        { name: '缓存统计二', value: '2', unit: '项' },
+        { name: '缓存统计三', value: '3', unit: '项' },
+        { name: '缓存统计四', value: '4', unit: '项' },
+        { name: '缓存统计五', value: '5', unit: '项' },
+      ],
       apps: [], hotSearches: ['缓存热搜'],
       staleFields: ['profile', 'news', 'todos', 'dataCards', 'apps', 'hotSearches'],
     };
@@ -311,6 +317,7 @@ const { chromium } = require('playwright');
     const stalePage = await staleContext.newPage();
     await stalePage.goto(base, { waitUntil: 'networkidle' });
     await stalePage.getByText('上次缓存课程', { exact: true }).waitFor();
+    assert.equal(await stalePage.locator('.data-card').count(), 5, 'home renders every returned data card');
     for (const note of [
       '当前显示的是上次成功读取的身份资料。',
       '当前显示的是上次成功读取的校园数据。',

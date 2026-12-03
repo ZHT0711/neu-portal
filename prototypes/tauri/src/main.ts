@@ -402,7 +402,7 @@ function renderDataCards(): HTMLElement {
   const glyphs = ['◎', '▣', '◈', '⌁'];
   const tones = ['blue', 'green', 'amber', 'violet'];
   const list = el('div', 'data-card-list'); list.setAttribute('role', 'list');
-  for (const [index, item] of cards.slice(0, 4).entries()) {
+  for (const [index, item] of cards.entries()) {
     const card = el('article', `data-card ${tones[index % tones.length]}`); card.setAttribute('role', 'listitem');
     card.append(el('span', 'data-card-glyph', glyphs[index % glyphs.length]), el('strong', '', item.value || '—'), el('span', '', `${item.name}${item.unit ? ` · ${item.unit}` : ''}`));
     list.append(card);

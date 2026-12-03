@@ -1,0 +1,90 @@
+name: Tauri parity checks
+
+on:
+  push:
+    branches: [main, perf/service-search-index]
+    paths:
+      - 'prototypes/tauri/**'
+      - '.github/workflows/tauri-parity.yml'
+      - 'outputs/tauri-invariants-*.md'
+  pull_request:
+    paths:
+      - 'prototypes/tauri/**'
+      - '.github/workflows/tauri-parity.yml'
+      - 'outputs/tauri-invariants-*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/tauri/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: prototypes/tauri
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: prototypes/tauri
+        run: npm run build
+
+      - name: Domain regressions
+        working-directory: prototypes/tauri
+        run: node tools/test-domain.mjs
+
+      - name: Install Chromium
+        working-directory: prototypes/tauri
+        run: npx playwright install chromium
+
+      - name: Run preview server
+        working-directory: prototypes/tauri
+        shell: pwsh
+        run: |
+          $server = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev','--','--host','127.0.0.1','--port','1422' -PassThru -WindowStyle Hidden
+          Set-Content -Path "$env:RUNNER_TEMP/tauri-preview.pid" -Value $server.Id
+          $ready = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try {
+              $response = Invoke-WebRequest 'http://127.0.0.1:1422' -TimeoutSec 1
+              if ($response.StatusCode -eq 200) { $ready = $true; break }
+            } catch {}
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ready) { throw 'Vite preview did not become ready' }
+
+      - name: UI smoke
+        working-directory: prototypes/tauri
+        shell: pwsh
+        run: |
+          $env:NEU_PREVIEW_URL = 'http://127.0.0.1:1422'
+          node tools/smoke-ui.cjs
+
+      - name: Stop preview server
+        if: always()
+        shell: pwsh
+        run: |
+          $pidFile = "$env:RUNNER_TEMP/tauri-preview.pid"
+          if (Test-Path $pidFile) {
+            $serverPid = [int](Get-Content $pidFile)
+            & taskkill.exe /PID $serverPid /T /F 2>$null | Out-Null
+          }
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: x86_64-pc-windows-msvc
+          cache: true
+
+      - name: Rust release regressions
+        working-directory: prototypes/tauri/src-tauri
+        run: cargo test --release --features tauri/custom-protocol
