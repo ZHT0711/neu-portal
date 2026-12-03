@@ -42,7 +42,7 @@ struct SessionResponse {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccentResponse {
-  pub(crate) accent: String,
+    pub(crate) accent: String,
 }
 
 #[derive(Debug, Deserialize)]

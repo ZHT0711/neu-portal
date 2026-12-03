@@ -60,6 +60,13 @@ const { chromium } = require('playwright');
     await serviceSearch.fill('');
     assert.equal(await page.locator('.directory-grid .service-card:visible').count(), expectedDirectoryCount);
     await page.screenshot({ path: path.join(output, 'services.png'), fullPage: true });
+    await serviceSearch.fill('图书馆');
+    await page.locator('[data-action="go:schedule"]').first().click();
+    await page.getByRole('heading', { name: '课程日历', exact: true }).waitFor();
+    await page.locator('[data-action="go:services"]').first().click();
+    await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    assert.equal(await page.locator('input[data-search="true"]').last().inputValue(), '图书馆', 'service query survives navigation to another page and back');
+    await page.locator('input[data-search="true"]').last().fill('');
 
     await page.locator('[data-action="toggle-demo"]').click();
     await page.locator('.notice').filter({ hasText: '离线示例已开启：数据来自随包演示快照，不是账号实时信息。' }).waitFor();
@@ -151,6 +158,7 @@ const { chromium } = require('playwright');
       const accountB = { hasSession: true, profile: { uid: 'fixture-user-b', sid: 'B-002', name: '测试用户乙' }, data: {}, accessMode: 'auto', vpnOn: false };
       const signedOut = { hasSession: false, profile: null, data: {}, accessMode: 'auto', vpnOn: false };
       let activeLocal = accountA;
+      window.__portalWeekCalls = 0;
       const mooc = { accountKey: 'mooc-fixture', courses: [{ id: 'NEU-1', termId: '1', title: '算法课程', url: 'https://www.icourse163.org/learn/NEU-1?tid=1' }], assignments: [
         { id: 'm1', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Alpha homework', kind: '作业', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: '2099-01-01T00:00:00Z', completed: false },
         { id: 'm2', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Beta quiz', kind: '测验', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: null, completed: true },
@@ -174,7 +182,7 @@ const { chromium } = require('playwright');
           if (window.__delayNextDashboard) { window.__delayNextDashboard = false; window.__dashboardPending = true; return new Promise(resolve => { window.__resolveDashboard = () => resolve({ profile: accountA.profile }); }); }
           return activeLocal.profile ? { profile: activeLocal.profile } : {};
         }
-        if (command === 'portal_week') return [];
+        if (command === 'portal_week') { window.__portalWeekCalls++; return []; }
         if (command === 'open_service') return `${args.name}-window`;
         if (command === 'collect_browser_data') {
           if (window.__delayNextCollect) { window.__delayNextCollect = false; window.__collectPending = true; return new Promise(resolve => { window.__resolveCollect = () => resolve(staleMooc); }); }
@@ -186,6 +194,13 @@ const { chromium } = require('playwright');
     });
     const nativePage = await nativeContext.newPage();
     await nativePage.goto(base, { waitUntil: 'networkidle' });
+    await nativePage.waitForFunction(() => window.__portalWeekCalls >= 1);
+    const weekCallsBeforeNavigation = await nativePage.evaluate(() => window.__portalWeekCalls);
+    await nativePage.locator('[data-action="go:schedule"]').first().click();
+    await nativePage.getByRole('heading', { name: '课程日历', exact: true }).waitFor();
+    await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeNavigation);
+    await nativePage.waitForTimeout(40);
+    assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 1, 'one schedule navigation issues exactly one week request');
     await nativePage.locator('[data-action="go:learning"]').first().click();
     await nativePage.locator('[data-action="learning-open:mooc"]').click();
     await nativePage.locator('[data-action="learning-sync:mooc"]').click();
@@ -257,6 +272,61 @@ const { chromium } = require('playwright');
     assert.equal(await nativePage.locator('[data-learning-task]').count(), 0, 'late sync response cannot repopulate state after logout');
     await nativePage.close(); await nativeContext.close();
 
+    const staleContext = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const staleNow = new Date();
+    const staleToday = `${staleNow.getFullYear()}-${String(staleNow.getMonth() + 1).padStart(2, '0')}-${String(staleNow.getDate()).padStart(2, '0')}`;
+    const staleUtcDay = Date.UTC(staleNow.getFullYear(), staleNow.getMonth(), staleNow.getDate());
+    const staleSunday = staleUtcDay - new Date(staleUtcDay).getUTCDay() * 86400000;
+    const staleAnchor = Date.parse('2026-08-30T00:00:00Z');
+    const staleWeekNumber = Math.trunc((staleSunday - staleAnchor) / (7 * 86400000)) + 1;
+    const staleWeekStart = new Date(staleAnchor + (staleWeekNumber - 1) * 7 * 86400000).toISOString().slice(0, 10);
+    const staleProfile = { uid: 'stale-fixture', sid: 'stale-001', name: '缓存用户' };
+    const staleDashboard = {
+      profile: staleProfile,
+      news: [{ date: staleToday, title: '上次缓存快讯' }],
+      todos: [{ title: '上次缓存待办', time: '本周', percent: 25 }],
+      dataCards: [{ name: '缓存统计', value: '1', unit: '项' }],
+      apps: [], hotSearches: ['缓存热搜'],
+      staleFields: ['profile', 'news', 'todos', 'dataCards', 'apps', 'hotSearches'],
+    };
+    const staleLocal = {
+      hasSession: true, profile: staleProfile, accessMode: 'auto', vpnOn: false,
+      data: {
+        portalCache: staleDashboard,
+        weekCache: { [staleWeekStart]: [{ date: staleToday, slot: { weekday: new Date(staleUtcDay).getUTCDay(), startMinutes: 600, endMinutes: 660, name: '上次缓存课程', room: '旧教室', kind: 'course' } }] },
+        events: [],
+      },
+    };
+    await staleContext.addInitScript(({ local, dashboard }) => {
+      window.isTauri = true;
+      window.__staleWeekCalls = 0;
+      window.__TAURI_INTERNALS__ = { invoke: async command => {
+        if (command === 'load_local_state' || command === 'refresh_portal_session') return local;
+        if (command === 'portal_dashboard') return dashboard;
+        if (command === 'portal_week') { window.__staleWeekCalls++; throw new Error('offline fixture'); }
+        if (command === 'get_system_accent') return { accent: '#3553a2' };
+        throw new Error(`unexpected stale fixture command: ${command}`);
+      } };
+    }, { local: staleLocal, dashboard: staleDashboard });
+    const stalePage = await staleContext.newPage();
+    await stalePage.goto(base, { waitUntil: 'networkidle' });
+    await stalePage.getByText('上次缓存课程', { exact: true }).waitFor();
+    for (const note of [
+      '当前显示的是上次成功读取的身份资料。',
+      '当前显示的是上次成功读取的校园数据。',
+      '当前显示的是上次成功读取的校园快讯。',
+      '当前显示的是上次成功读取的身份资料。',
+      '校园目录为上次成功读取的结果。',
+      '热搜为上次成功读取的结果。',
+      '待办事项为上次成功读取的结果。',
+      '当前显示的是上次成功读取的课表。',
+    ]) await stalePage.getByText(note, { exact: true }).first().waitFor();
+    assert.ok(await stalePage.evaluate(() => window.__staleWeekCalls > 0), 'offline week refresh fails after loading a cached week');
+    await stalePage.locator('[data-action="go:schedule"]').first().click();
+    await stalePage.getByText('上次缓存课程', { exact: true }).last().waitFor();
+    assert.ok(await stalePage.getByText('本机保留的上次成功课表仍显示在下方。').count(), 'schedule page labels and retains cached content after refresh failure');
+    await stalePage.close(); await staleContext.close();
+
     await page.setViewportSize({ width: 700, height: 720 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile layout must not overflow');
     await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true });
@@ -266,7 +336,7 @@ const { chromium } = require('playwright');
       passed: true,
       services: expectedDirectoryCount,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));

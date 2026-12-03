@@ -27,7 +27,6 @@ private final class SessionLoginController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    close.setTitle("完成并返回应用", for: .normal)
     back.setTitle("‹", for: .normal)
     forward.setTitle("›", for: .normal)
     reload.setTitle("↻", for: .normal)
@@ -133,6 +132,7 @@ private final class SessionLoginController: UIViewController {
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = self
         let controller = SessionLoginController(webView: webView, close: UIButton(type: .system))
+        controller.close.setTitle("完成并返回应用", for: .normal)
         controller.modalPresentationStyle = .fullScreen
         self.loginWebView = webView
         self.loginController = controller

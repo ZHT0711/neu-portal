@@ -249,50 +249,62 @@ fn card_value(detail: &Value) -> String {
     "—".into()
 }
 
-async fn ordered_card_jobs<T, F, Fut, O>(items: Vec<T>, run: F) -> Vec<O>
+async fn card_detail_jobs<T, F, Fut, O>(items: Vec<T>, run: F) -> Vec<(usize, O)>
 where
     F: Fn(T) -> Fut,
     Fut: Future<Output = O>,
 {
-    let mut completed: Vec<_> = stream::iter(items.into_iter().enumerate())
+    stream::iter(items.into_iter().enumerate())
         .map(|(index, item)| {
             let future = run(item);
             async move { (index, future.await) }
         })
         .buffer_unordered(4)
         .collect()
-        .await;
+        .await
+}
+
+#[cfg(test)]
+async fn ordered_card_jobs<T, F, Fut, O>(items: Vec<T>, run: F) -> Vec<O>
+where
+    F: Fn(T) -> Fut,
+    Fut: Future<Output = O>,
+{
+    let mut completed = card_detail_jobs(items, run).await;
     completed.sort_by_key(|(index, _)| *index);
     completed.into_iter().map(|(_, result)| result).collect()
 }
 
-fn same_cookie_key(a: &crate::StoredCookie, b: &crate::StoredCookie) -> bool {
-    a.name == b.name && a.domain == b.domain && a.path == b.path
-}
-
-/// Merge only changes made by this fork: unchanged snapshot cookies must not
-/// overwrite another completed request's refresh, insertion or deletion.
+/// Merge only Set-Cookie mutations produced by this fork. Each response receives
+/// a process-wide revision before its mutation is recorded, so a stale fork
+/// cannot overwrite or resurrect a cookie changed by a later response.
 fn merge_cookie_delta(
     target: &mut crate::StoredState,
     baseline: &crate::StoredState,
     fork: &crate::StoredState,
 ) {
-    for old in &baseline.cookies {
-        if !fork
+    for (key, revision) in &fork.cookie_response_revisions {
+        if baseline.cookie_response_revisions.get(key) == Some(revision)
+            || target
+                .cookie_response_revisions
+                .get(key)
+                .is_some_and(|current| current >= revision)
+        {
+            continue;
+        }
+        target.cookies.retain(|cookie| {
+            !(cookie.name == key.0 && cookie.domain == key.1 && cookie.path == key.2)
+        });
+        if let Some(cookie) = fork
             .cookies
             .iter()
-            .any(|cookie| same_cookie_key(old, cookie))
+            .find(|cookie| cookie.name == key.0 && cookie.domain == key.1 && cookie.path == key.2)
         {
-            target
-                .cookies
-                .retain(|cookie| !same_cookie_key(old, cookie));
-        }
-    }
-    for cookie in &fork.cookies {
-        if !baseline.cookies.iter().any(|old| old == cookie) {
-            target.cookies.retain(|old| !same_cookie_key(old, cookie));
             target.cookies.push(cookie.clone());
         }
+        target
+            .cookie_response_revisions
+            .insert(key.clone(), *revision);
     }
 }
 
@@ -306,7 +318,7 @@ pub async fn data_cards(state: &mut crate::StoredState) -> Result<Value, String>
         .await?,
     );
     let baseline = state.clone();
-    let completed = ordered_card_jobs(items, |item| {
+    let mut completed = card_detail_jobs(items, |item| {
         let mut fork = baseline.clone();
         async move {
             let id = text(&item["id"]);
@@ -325,11 +337,13 @@ pub async fn data_cards(state: &mut crate::StoredState) -> Result<Value, String>
         }
     })
     .await;
-    let mut cards = Vec::with_capacity(completed.len());
-    for (card, fork) in completed {
-        merge_cookie_delta(state, &baseline, &fork);
-        cards.push(card);
+    // Per-response stamps decide conflicting cookie mutations; the final sort
+    // below only restores catalog order for the visible cards.
+    for (_, (_, fork)) in &completed {
+        merge_cookie_delta(state, &baseline, fork);
     }
+    completed.sort_by_key(|(index, _)| *index);
+    let cards = completed.into_iter().map(|(_, (card, _))| card).collect();
     Ok(Value::Array(cards))
 }
 
@@ -373,41 +387,35 @@ fn dashboard_field(
     }
 }
 
+async fn dashboard_job(
+    key: &'static str,
+    baseline: crate::StoredState,
+) -> (&'static str, Result<Value, String>, crate::StoredState) {
+    let mut fork = baseline;
+    let result = match key {
+        "apps" => apps(&mut fork).await,
+        "news" => news(&mut fork).await,
+        "todos" => todos(&mut fork).await,
+        "dataCards" => data_cards(&mut fork).await,
+        "hotSearches" => hot_search(&mut fork).await,
+        _ => unreachable!(),
+    };
+    (key, result, fork)
+}
+
 pub async fn dashboard(state: &mut crate::StoredState) -> Result<Value, String> {
-    // The five dashboard sections are independent HTTP reads. Give each read a
-    // snapshot so a slow or failed section cannot hold the others behind it;
-    // merge only cookie deltas after all results settle.
+    // Keep the five reads concurrent, but merge each fork as it completes.
+    // Cookie rotations/deletions are response-order state, not catalog-order
+    // state; merging a fixed join tuple could let an older response overwrite
+    // a later refresh or resurrect a cookie deleted by a later response.
     let baseline = state.clone();
-    let (apps_result, news_result, todos_result, cards_result, hot_result) = tokio::join!(
-        async {
-            let mut fork = baseline.clone();
-            let result = apps(&mut fork).await;
-            (result, fork)
-        },
-        async {
-            let mut fork = baseline.clone();
-            let result = news(&mut fork).await;
-            (result, fork)
-        },
-        async {
-            let mut fork = baseline.clone();
-            let result = todos(&mut fork).await;
-            (result, fork)
-        },
-        async {
-            let mut fork = baseline.clone();
-            let result = data_cards(&mut fork).await;
-            (result, fork)
-        },
-        async {
-            let mut fork = baseline.clone();
-            let result = hot_search(&mut fork).await;
-            (result, fork)
-        },
-    );
-    for fork in [&apps_result.1, &news_result.1, &todos_result.1, &cards_result.1, &hot_result.1] {
-        merge_cookie_delta(state, &baseline, fork);
-    }
+    let jobs = futures_util::stream::FuturesUnordered::new();
+    jobs.push(dashboard_job("apps", baseline.clone()));
+    jobs.push(dashboard_job("news", baseline.clone()));
+    jobs.push(dashboard_job("todos", baseline.clone()));
+    jobs.push(dashboard_job("dataCards", baseline.clone()));
+    jobs.push(dashboard_job("hotSearches", baseline.clone()));
+    let mut completed = jobs.collect::<Vec<_>>().await;
     let mut out = Map::new();
     let mut errors = Map::new();
     if let Some(profile) = &state.profile {
@@ -416,11 +424,10 @@ pub async fn dashboard(state: &mut crate::StoredState) -> Result<Value, String> 
             serde_json::to_value(profile).map_err(|e| e.to_string())?,
         );
     }
-    dashboard_field(&mut out, &mut errors, "apps", apps_result.0);
-    dashboard_field(&mut out, &mut errors, "news", news_result.0);
-    dashboard_field(&mut out, &mut errors, "todos", todos_result.0);
-    dashboard_field(&mut out, &mut errors, "dataCards", cards_result.0);
-    dashboard_field(&mut out, &mut errors, "hotSearches", hot_result.0);
+    for (key, result, fork) in completed.drain(..) {
+        merge_cookie_delta(state, &baseline, &fork);
+        dashboard_field(&mut out, &mut errors, key, result);
+    }
     out.insert("errors".into(), Value::Object(errors));
     Ok(Value::Object(out))
 }
@@ -960,6 +967,61 @@ mod tests {
         }
     }
 
+    fn mark_cookie(state: &mut crate::StoredState, cookie: &crate::StoredCookie) {
+        crate::mark_cookie_response(
+            state,
+            (
+                cookie.name.clone(),
+                cookie.domain.clone(),
+                cookie.path.clone(),
+            ),
+        );
+    }
+
+    #[test]
+    fn cookie_delta_conflicts_follow_response_completion_order() {
+        let baseline = crate::StoredState {
+            cookies: vec![cookie("ticket", "old")],
+            ..Default::default()
+        };
+        let mut stale_refresh = baseline.clone();
+        stale_refresh.cookies[0].value = "stale".into();
+        let stale_cookie_value = stale_refresh.cookies[0].clone();
+        mark_cookie(&mut stale_refresh, &stale_cookie_value);
+        let mut fresh_refresh = baseline.clone();
+        fresh_refresh.cookies[0].value = "fresh".into();
+        let fresh_cookie_value = fresh_refresh.cookies[0].clone();
+        mark_cookie(&mut fresh_refresh, &fresh_cookie_value);
+
+        // Even if a slower stale fork is collected after the response that
+        // carried the newer Set-Cookie value, its lower revision cannot win.
+        let mut target = baseline.clone();
+        merge_cookie_delta(&mut target, &baseline, &fresh_refresh);
+        merge_cookie_delta(&mut target, &baseline, &stale_refresh);
+        assert_eq!(target.cookies[0].value, "fresh");
+
+        let mut stale_cookie = baseline.clone();
+        stale_cookie.cookies[0].value = "stale".into();
+        let stale_cookie_value = stale_cookie.cookies[0].clone();
+        mark_cookie(&mut stale_cookie, &stale_cookie_value);
+        let mut latest_deletion = baseline.clone();
+        latest_deletion.cookies.clear();
+        mark_cookie(&mut latest_deletion, &baseline.cookies[0]);
+        let mut deleted = baseline.clone();
+        merge_cookie_delta(&mut deleted, &baseline, &latest_deletion);
+        merge_cookie_delta(&mut deleted, &baseline, &stale_cookie);
+        assert!(deleted.cookies.is_empty());
+
+        let mut latest_refresh = baseline.clone();
+        latest_refresh.cookies[0].value = "latest".into();
+        let latest_cookie_value = latest_refresh.cookies[0].clone();
+        mark_cookie(&mut latest_refresh, &latest_cookie_value);
+        let mut refreshed = baseline.clone();
+        merge_cookie_delta(&mut refreshed, &baseline, &latest_refresh);
+        merge_cookie_delta(&mut refreshed, &baseline, &latest_deletion);
+        assert_eq!(refreshed.cookies[0].value, "latest");
+    }
+
     #[test]
     fn card_cookie_delta_preserves_parallel_updates_additions_and_deletions() {
         let baseline = crate::StoredState {
@@ -973,11 +1035,18 @@ mod tests {
         let mut target = baseline.clone();
         let mut first = baseline.clone();
         first.cookies[0].value = "new".into();
+        let refresh_cookie = first.cookies[0].clone();
+        mark_cookie(&mut first, &refresh_cookie);
         first.cookies.push(cookie("added", "new"));
+        let added_cookie = first.cookies[3].clone();
+        mark_cookie(&mut first, &added_cookie);
         merge_cookie_delta(&mut target, &baseline, &first);
         let mut second = baseline.clone();
         second.cookies.retain(|c| c.name != "delete");
+        mark_cookie(&mut second, &baseline.cookies[1]);
         second.cookies[1].value = "changed".into();
+        let keep_cookie = second.cookies[1].clone();
+        mark_cookie(&mut second, &keep_cookie);
         merge_cookie_delta(&mut target, &baseline, &second);
         assert_eq!(
             target

@@ -143,8 +143,12 @@ function profile(): PortalUser | null {
   return raw ? parsePortalUser(raw) : null;
 }
 function listData<T>(live: unknown, demo: readonly T[]): T[] { return state.mode === 'demo' ? [...demo] : Array.isArray(live) ? live as T[] : []; }
+function dashboardFieldIsStale(field: string): boolean {
+  const stale = state.dashboard.data?.staleFields;
+  return Array.isArray(stale) && stale.includes(field);
+}
 function go(page: Page): void {
-  state.page = page; state.mobileMore = false; state.query = ''; state.category = '全部'; render();
+  state.page = page; state.mobileMore = false; render();
   if (state.mode !== 'live' || !liveReady()) return;
   if (page === 'home') { void refreshDashboard(); void loadWeek(); }
   else if (page === 'schedule') void loadWeek();
@@ -208,6 +212,7 @@ function renderHotSearches(): HTMLElement | null {
   const rows = hotSearches();
   if (!rows.length) return null;
   const box = el('div', 'hot-searches'); box.append(el('span', 'eyebrow', 'HOT SEARCHES'));
+  if (dashboardFieldIsStale('hotSearches')) box.append(el('p', 'safe-note', '热搜为上次成功读取的结果。'));
   for (const term of rows) { const item = button(term, `hot-search:${term}`, 'chip'); item.setAttribute('aria-label', `搜索${term}`); box.append(item); }
   return box;
 }
@@ -369,6 +374,7 @@ function renderNotice(): HTMLElement | null {
 function renderProfileCard(): HTMLElement {
   const card = el('section', 'profile-panel card'); const who = profile(); const row = el('div', 'profile-row'); const avatar = el('span', 'profile-avatar', who?.name?.slice(0, 1) || '东'); avatar.setAttribute('aria-hidden', 'true');
   const intro = el('div'); intro.append(el('span', 'eyebrow', who ? 'CAMPUS IDENTITY' : 'WELCOME TO NEU'), el('h2', '', who ? userDisplayName(who) : state.loadingLocal ? '正在读取本机会话…' : '欢迎来到东大'), el('p', 'profile-subtitle', who ? userDetails(who) || '校园身份信息' : state.local?.hasSession ? '认证资料尚未同步' : '连接学校账户，查看个人校园数据'));
+  if (dashboardFieldIsStale('profile')) card.append(el('p', 'safe-note', '当前显示的是上次成功读取的身份资料。'));
   row.append(avatar, intro); card.append(row, withSource('本机身份资料'));
   if (state.dashboard.status === 'error' && state.mode === 'live') card.append(el('p', 'inline-error', `门户数据暂不可用：${state.dashboard.error}`));
   const actions = el('div', 'profile-actions'); actions.append(button(state.local?.hasSession ? '刷新校园数据' : '学校统一认证', state.local?.hasSession ? 'refresh' : 'cas', 'button primary'));
@@ -379,6 +385,7 @@ function renderProfileCard(): HTMLElement {
 function renderDataCards(): HTMLElement {
   const panel = el('section', 'data-cards card');
   panel.append(sectionTitle('校园数据', 'CAMPUS SNAPSHOT'));
+  if (dashboardFieldIsStale('dataCards')) panel.append(el('p', 'safe-note', '当前显示的是上次成功读取的校园数据。'));
   if (state.mode === 'live' && !liveReady() && !state.dashboard.data) {
     panel.append(emptyState('连接账户后查看', '校园数据卡只显示门户返回的真实摘要。'));
     return panel;
@@ -405,13 +412,14 @@ function renderDataCards(): HTMLElement {
 }
 function timelineFor(date: string): CourseOccurrence[] {
   const rows = localAgenda(date, state.week.data);
-  if (state.mode !== 'demo' && state.week.status !== 'ready' && !state.events.some(event => event.dateIso === date)) return [];
+  if (state.mode !== 'demo' && state.week.status !== 'ready' && !state.week.data && !state.events.some(event => event.dateIso === date)) return [];
   return rows;
 }
 function timelineCard(): HTMLElement {
   const card = el('section', 'card timeline-panel'); const head = el('div', 'card-heading'); head.append(el('div', '', ''));
   const title = el('div'); title.append(el('span', 'eyebrow', 'YOUR DAY'), el('h2', '', '今日行程'));
   const count = timelineFor(state.selectedDate).length; head.replaceChildren(title, withSource(state.mode === 'demo' ? 'fixture' : '门户课表')); card.append(head);
+  if (state.mode === 'live' && state.week.status === 'error' && state.week.data) card.append(el('p', 'safe-note', '当前显示的是上次成功读取的课表。'));
   const agenda = timelineFor(state.selectedDate);
   if (state.mode === 'live' && !liveReady()) { card.append(emptyState('登录后查看个人课表', '此处不会用示例课程代替你的课表。', 'go:settings')); return card; }
   if (state.mode === 'live' && state.week.status === 'loading') { card.append(loadingState('正在读取本周课表…')); return card; }
@@ -431,6 +439,7 @@ function emptyState(title: string, detail: string, action?: string): HTMLElement
 function loadingState(label: string): HTMLElement { const box = el('div', 'loading-state'); const dot = el('span', 'spinner'); dot.setAttribute('aria-hidden', 'true'); box.append(dot, el('span', '', label)); box.setAttribute('role', 'status'); return box; }
 function newsPanel(): HTMLElement {
   const panel = el('section', 'card news-panel'); panel.append(sectionTitle('校园快讯', 'CAMPUS JOURNAL', { label: '更多服务 →', page: 'services' }));
+  if (dashboardFieldIsStale('news')) panel.append(el('p', 'safe-note', '当前显示的是上次成功读取的校园快讯。'));
   if (state.mode === 'live' && !liveReady() && !state.dashboard.data) { panel.append(emptyState('连接账户后查看', '门户快讯与个性化门户数据分开显示。')); return panel; }
   if (state.dashboard.status === 'loading') { panel.append(loadingState('正在读取门户摘要…')); return panel; }
   if (state.dashboard.status === 'error' && state.mode === 'live') { panel.append(emptyState('门户暂时不可用', state.dashboard.error, 'refresh-dashboard')); return panel; }
@@ -454,6 +463,7 @@ function renderCatalogSection(): HTMLElement {
   const hot = renderHotSearches(); if (hot) section.append(hot);
   section.append(renderCategoryChips());
   const rows = filteredServices(); const count = el('p', 'result-meta', `${rows.length} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`); section.append(count);
+  if (dashboardFieldIsStale('apps')) section.append(el('p', 'safe-note', '校园目录为上次成功读取的结果。'));
   section.append(createServiceResults('directory-grid catalog-results')); return section;
 }
 function renderHome(): HTMLElement {
@@ -461,6 +471,7 @@ function renderHome(): HTMLElement {
   const lower = el('div', 'lower-grid'); lower.append(featuredServices(), newsPanel()); page.append(lower, renderCatalogSection());
   const todos = state.mode === 'demo' ? demoTodos : (state.dashboard.data?.todos as TodoItem[] | undefined) ?? [];
   const todoCard = el('section', 'card todo-panel'); todoCard.append(sectionTitle('待办事项', 'NEXT STEPS', { label: '查看学习 →', page: 'learning' }));
+  if (dashboardFieldIsStale('todos')) todoCard.append(el('p', 'safe-note', '待办事项为上次成功读取的结果。'));
   if (state.mode === 'live' && !liveReady() && !state.dashboard.data) todoCard.append(emptyState('尚未连接校园账户', '登录并同步门户后，才会显示个人待办。'));
   else if (state.dashboard.status === 'error' && state.mode === 'live') todoCard.append(emptyState('待办加载失败', state.dashboard.error, 'refresh-dashboard'));
   else if (!todos.length) todoCard.append(emptyState('目前没有待办', state.mode === 'demo' ? '示例快照里没有待办事项。' : '门户未返回待办记录。'));
@@ -480,7 +491,10 @@ function renderSchedule(): HTMLElement {
   page.append(toolbar);
   if (state.mode === 'live' && !liveReady() && !state.week.data && !state.events.length) { page.append(emptyState('课表尚不可用', '先连接学校账户；若本机有缓存，会先显示已保存的课程。', 'go:settings')); return page; }
   if (state.mode === 'live' && state.week.status === 'loading') page.append(loadingState('正在读取课程与考试…'));
-  else if (state.mode === 'live' && state.week.status === 'error') page.append(emptyState('课表读取失败', state.week.error, 'load-week'));
+  else if (state.mode === 'live' && state.week.status === 'error') {
+    page.append(emptyState('课表读取失败', state.week.error, 'load-week'));
+    if (state.week.data) page.append(el('p', 'safe-note', '本机保留的上次成功课表仍显示在下方。'));
+  }
   const grid = el('section', 'week-grid card'); grid.setAttribute('aria-label', `第 ${weekNo} 周课程日历`);
   const all: CourseOccurrence[] = state.mode === 'demo'
     ? dates.flatMap(date => localAgenda(date, null))
@@ -1062,7 +1076,7 @@ app.addEventListener('click', async event => {
   const day = target.closest<HTMLElement>('[data-date]'); if (day?.dataset.date) { state.selectedDate = day.dataset.date; render(); return; }
   const nav = target.closest<HTMLElement>('[data-action]'); if (!nav) return;
   const action = nav.dataset.action ?? '';
-  if (action.startsWith('go:')) { const page = action.slice(3) as Page; if (['home','schedule','services','learning','grades','card','settings','more'].includes(page)) { go(page); if (page === 'schedule' && state.mode === 'live' && liveReady()) void loadWeek(); } return; }
+  if (action.startsWith('go:')) { const page = action.slice(3) as Page; if (['home','schedule','services','learning','grades','card','settings','more'].includes(page)) go(page); return; }
   if (action.startsWith('category:')) { state.category = action.slice(9); refreshVisibleServiceResults(); return; }
   if (action.startsWith('hot-search:')) { state.query = action.slice(11); syncSearchInputs(); refreshVisibleServiceResults(); return; }
   if (action === 'smart-search') { await openService('学校智慧搜索', smartSearchUrl(state.query)); return; }

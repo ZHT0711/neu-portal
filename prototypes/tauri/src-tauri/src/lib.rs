@@ -10,6 +10,7 @@ use mobile_session::{
     load_local_state, open_cas_login, open_service,
 };
 
+use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
 use std::{
@@ -27,15 +28,110 @@ use cookie::Cookie;
 use reqwest::{redirect::Policy, Client};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{webview::WebviewWindowBuilder, AppHandle, Manager, WebviewUrl, WebviewWindow, Wry};
+#[cfg(not(mobile))]
+use tauri::{
+    webview::{PageLoadEvent, WebviewWindowBuilder},
+    WebviewUrl,
+};
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use url::Url;
 
 pub(crate) const CAS_LOGIN_URL: &str = "https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fpersonal.neu.edu.cn%2Fportal%2Fmanage%2Fcommon%2Fcas_login%2F1%3Fredirect%3Dhttps%253A%252F%252Fpersonal.neu.edu.cn%252Fportal";
 const PORTAL_HOME_URL: &str = "https://personal.neu.edu.cn/portal";
+#[cfg(not(mobile))]
+const SERVICE_TOOLBAR_SCRIPT: &str = r#"(() => {
+  if (document.querySelector('neu-tauri-service-toolbar')) return;
+  const host = document.createElement('neu-tauri-service-toolbar');
+  host.style.cssText = 'position:fixed;z-index:2147483647;right:16px;bottom:16px;display:block';
+  const root = host.attachShadow({mode:'closed'});
+  root.innerHTML = `<style>
+    :host { all: initial; font-family: system-ui, sans-serif; }
+    .bar { display:flex; align-items:center; gap:4px; padding:5px; border:1px solid rgba(40,55,75,.2); border-radius:9px; background:rgba(255,255,255,.94); box-shadow:0 5px 22px rgba(0,0,0,.18); backdrop-filter:blur(12px); }
+    button { width:30px; height:30px; padding:0; border:0; border-radius:6px; background:transparent; color:#24324a; cursor:pointer; font:600 17px/1 system-ui,sans-serif; }
+    button:hover { background:#e8eef9; } button:focus-visible { outline:2px solid #3553a2; outline-offset:1px; }
+    .close { color:#9b3e4e; } .label { max-width:180px; padding:0 6px; overflow:hidden; color:#536176; font:11px/30px system-ui,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
+  </style><div class="bar" role="toolbar" aria-label="校园服务浏览器工具"><span class="label">校园服务</span><button data-action="back" title="后退" aria-label="后退">‹</button><button data-action="forward" title="前进" aria-label="前进">›</button><button data-action="reload" title="重新加载" aria-label="重新加载">↻</button><button data-action="copy" title="复制当前链接" aria-label="复制当前链接">⧉</button><button data-action="external" title="用系统浏览器打开" aria-label="用系统浏览器打开">↗</button><button class="close" data-action="close" title="关闭服务窗口" aria-label="关闭服务窗口">×</button></div>`;
+  const bar = root.querySelector('.bar');
+  const copy = async () => { try { await navigator.clipboard.writeText(location.href); } catch (_) { const area=document.createElement('textarea'); area.value=location.href; area.style.position='fixed'; area.style.opacity='0'; document.body.append(area); area.select(); document.execCommand('copy'); area.remove(); } };
+  const close = () => { location.href='neu-portal-action://close'; };
+  const external = () => { location.href='neu-portal-action://external?url='+encodeURIComponent(location.href); };
+  bar.addEventListener('click', event => { const button=event.target.closest('button'); if (!button) return; switch(button.dataset.action) { case 'back': history.back(); break; case 'forward': history.forward(); break; case 'reload': location.reload(); break; case 'copy': void copy(); break; case 'external': external(); break; case 'close': close(); break; } });
+  document.documentElement.append(host);
+})()"#;
+#[cfg(not(mobile))]
+#[derive(Debug, PartialEq, Eq)]
+enum ServiceToolbarAction {
+    Close,
+    OpenExternal(Url),
+}
+
+#[cfg(not(mobile))]
+fn service_toolbar_action(url: &Url) -> Option<ServiceToolbarAction> {
+    if url.scheme() != "neu-portal-action" {
+        return None;
+    }
+    match url.host_str()? {
+        "close" => Some(ServiceToolbarAction::Close),
+        "external" => {
+            let raw = url
+                .query_pairs()
+                .find_map(|(key, value)| (key == "url").then(|| value.into_owned()))?;
+            let target = Url::parse(&raw).ok()?;
+            is_allowed_service_url(target.as_str())
+                .then_some(ServiceToolbarAction::OpenExternal(target))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(all(not(mobile), target_os = "windows"))]
+fn open_external_service(url: &Url) -> Result<(), String> {
+    std::process::Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "无法启动系统浏览器".to_string())
+}
+
+#[cfg(all(not(mobile), target_os = "macos"))]
+fn open_external_service(url: &Url) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg(url.as_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "无法启动系统浏览器".to_string())
+}
+
+#[cfg(all(not(mobile), target_os = "linux"))]
+fn open_external_service(url: &Url) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(url.as_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "无法启动系统浏览器".to_string())
+}
+
+#[cfg(all(
+    not(mobile),
+    not(any(target_os = "windows", target_os = "macos", target_os = "linux"))
+))]
+fn open_external_service(_url: &Url) -> Result<(), String> {
+    Err("当前桌面平台不支持系统浏览器".to_string())
+}
+
 #[cfg(test)]
 const SERVICE_CATALOG: &str = include_str!("../../src/services.json");
 pub(crate) const MAX_SESSION_FILE_BYTES: u64 = 1_048_576;
+#[cfg(debug_assertions)]
+pub(crate) fn offline_smoke_enabled() -> bool {
+    std::env::var("NEU_TAURI_OFFLINE_SMOKE").as_deref() == Ok("1")
+}
+#[cfg(not(debug_assertions))]
+pub(crate) fn offline_smoke_enabled() -> bool {
+    false
+}
 pub(crate) static SESSION_WRITE: Mutex<()> = Mutex::new(());
+#[cfg(not(mobile))]
 static NEXT_SERVICE_WINDOW: AtomicU64 = AtomicU64::new(1);
 pub(crate) static SESSION_REVISION: AtomicU64 = AtomicU64::new(0);
 static SESSION_OPERATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -80,6 +176,8 @@ fn host_only_default() -> bool {
     true
 }
 
+pub(crate) type CookieKey = (String, Option<String>, String);
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct StoredState {
     pub(crate) cookies: Vec<StoredCookie>,
@@ -100,6 +198,10 @@ pub(crate) struct StoredState {
     pub(crate) credentials: Option<auth::Credentials>,
     #[serde(default)]
     pub(crate) data: serde_json::Value,
+    /// Runtime-only linearization stamps for cookie Set-Cookie responses.
+    /// They are cloned with request forks but never persisted to disk.
+    #[serde(skip)]
+    pub(crate) cookie_response_revisions: HashMap<CookieKey, u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -228,6 +330,13 @@ pub(crate) fn cookie_header_for_url(state: &StoredState, url: &Url) -> Option<St
     (!pairs.is_empty()).then(|| pairs.join("; "))
 }
 
+static COOKIE_RESPONSE_REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn mark_cookie_response(state: &mut StoredState, key: CookieKey) {
+    let revision = COOKIE_RESPONSE_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    state.cookie_response_revisions.insert(key, revision);
+}
+
 pub(crate) fn absorb_response_cookie(state: &mut StoredState, origin: &Url, raw: &str) {
     let Ok(cookie) = Cookie::parse(raw.to_string()) else {
         return;
@@ -271,12 +380,18 @@ pub(crate) fn absorb_response_cookie(state: &mut StoredState, origin: &Url, raw:
         expires,
         same_site: cookie.same_site().map(|s| s.to_string()),
     };
+    let key = (
+        record.name.clone(),
+        record.domain.clone(),
+        record.path.clone(),
+    );
     state.cookies.retain(|old| {
         !(old.name == record.name && old.domain == record.domain && old.path == record.path)
     });
     if cookie_is_current(&record) && !record.value.is_empty() {
         state.cookies.push(record);
     }
+    mark_cookie_response(state, key);
 }
 
 fn is_trusted_portal_url(url: &Url) -> bool {
@@ -707,6 +822,9 @@ pub(crate) fn profile_from_html(html: &str) -> Option<Profile> {
 }
 
 pub(crate) async fn fetch_portal_profile(state: &mut StoredState) -> Result<Profile, String> {
+    if offline_smoke_enabled() {
+        return Err("离线 smoke 已禁用网络请求".into());
+    }
     let client = Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(12))
@@ -1114,12 +1232,36 @@ async fn open_service(
     let label = window_label.clone();
     let revision = SESSION_REVISION.load(Ordering::SeqCst);
     let blank = Url::parse("about:blank").map_err(|error| error.to_string())?;
+    let action_app = app.clone();
+    let action_label = window_label.clone();
     let service = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(blank))
         .title(format!("{name} · 智慧东大"))
         .inner_size(1120.0, 800.0)
         .center()
         .incognito(true)
-        .on_navigation(|url| url.as_str() == "about:blank" || is_allowed_service_url(url.as_str()))
+        .on_navigation(move |url| {
+            if url.as_str() == "about:blank" {
+                return true;
+            }
+            match service_toolbar_action(url) {
+                Some(ServiceToolbarAction::Close) => {
+                    if let Some(window) = action_app.get_webview_window(&action_label) {
+                        let _ = window.close();
+                    }
+                    false
+                }
+                Some(ServiceToolbarAction::OpenExternal(target)) => {
+                    let _ = open_external_service(&target);
+                    false
+                }
+                None => is_allowed_service_url(url.as_str()),
+            }
+        })
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                let _ = window.eval(SERVICE_TOOLBAR_SCRIPT);
+            }
+        })
         .build()
         .map_err(|_| "无法打开服务窗口".to_string())?;
     if cookie_domain_allowed(&host) {
@@ -1265,6 +1407,9 @@ async fn refresh_portal_session(
     let _serial = SESSION_OPERATIONS.lock().await;
     let revision = SESSION_REVISION.load(Ordering::SeqCst);
     let mut state = read_state(&app)?;
+    if offline_smoke_enabled() {
+        return Ok(LocalStateView::from(&state));
+    }
     let result = auth::refresh(&mut state).await;
     if revision != SESSION_REVISION.load(Ordering::SeqCst) {
         return Err("会话验活已取消".into());
@@ -1571,6 +1716,37 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    #[cfg(not(mobile))]
+    #[test]
+    fn toolbar_custom_navigation_only_closes_or_opens_allowlisted_urls() {
+        assert_eq!(
+            service_toolbar_action(&Url::parse("neu-portal-action://close").unwrap()),
+            Some(ServiceToolbarAction::Close)
+        );
+        assert_eq!(
+            service_toolbar_action(
+                &Url::parse(
+                    "neu-portal-action://external?url=https%3A%2F%2Fpersonal.neu.edu.cn%2Fportal"
+                )
+                .unwrap()
+            ),
+            Some(ServiceToolbarAction::OpenExternal(
+                Url::parse("https://personal.neu.edu.cn/portal").unwrap()
+            ))
+        );
+        assert_eq!(
+            service_toolbar_action(
+                &Url::parse("neu-portal-action://external?url=https%3A%2F%2Fevil.invalid%2F")
+                    .unwrap()
+            ),
+            None
+        );
+        assert_eq!(
+            service_toolbar_action(&Url::parse("neu-portal-action://other").unwrap()),
+            None
+        );
+    }
+
     #[test]
     fn service_urls_are_restricted_to_catalog_domains_and_known_legacy_hosts() {
         assert!(is_allowed_service_url("https://ehall.neu.edu.cn/service"));
@@ -1633,6 +1809,7 @@ mod tests {
             "bad=foreign; Domain=attacker.invalid; Path=/",
         );
         assert_eq!(state.cookies.len(), 2);
+        assert_eq!(state.cookie_response_revisions.len(), 2);
         assert_eq!(
             cookie_header_for_url(&state, &origin).as_deref(),
             Some("CASTGC=cas; shared=parent")
@@ -1673,14 +1850,23 @@ mod tests {
         .is_none());
         let roundtrip: StoredState =
             serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
-        assert_eq!(roundtrip, state);
+        let mut expected = state.clone();
+        expected.cookie_response_revisions.clear();
+        assert_eq!(roundtrip, expected);
         assert!(state.cookies[0].host_only && state.cookies[0].http_only);
         assert_eq!(state.cookies[0].same_site.as_deref(), Some("Lax"));
+        let expired_key = (
+            "CASTGC".to_string(),
+            Some("pass.neu.edu.cn".to_string()),
+            "/tpass".to_string(),
+        );
+        let prior_revision = state.cookie_response_revisions[&expired_key];
         absorb_response_cookie(
             &mut state,
             &origin,
             "CASTGC=expired; Path=/tpass; Secure; Max-Age=0",
         );
+        assert!(state.cookie_response_revisions[&expired_key] > prior_revision);
         assert_eq!(
             cookie_header_for_url(&state, &origin).as_deref(),
             Some("shared=parent")

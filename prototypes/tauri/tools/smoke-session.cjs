@@ -5,7 +5,8 @@ const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
-const sessionFile = path.join(process.env.LOCALAPPDATA, 'cn.neu.portal.desktop/session.dpapi');
+const sessionDirectory = process.env.NEU_TEST_SESSION_DIRECTORY || path.join(process.env.LOCALAPPDATA, 'cn.neu.portal.desktop');
+const sessionFile = path.join(sessionDirectory, 'session.dpapi');
 const app = process.env.NEU_NATIVE_EXE || path.resolve(__dirname, '../outputs/neu-portal-tauri-0.1.0.exe');
 const script = path.join(os.tmpdir(), `neu-dpapi-fixture-${process.pid}.ps1`);
 let child;
@@ -26,7 +27,7 @@ async function connect() {
   throw new Error('native fixture could not connect');
 }
 function startApp() {
-  child = spawn(app, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9237' }, stdio: 'ignore' });
+  child = spawn(app, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9237', NEU_TAURI_OFFLINE_SMOKE: '1' }, stdio: 'ignore' });
 }
 async function stopApp() {
   if (browser) { await browser.close().catch(() => {}); browser = undefined; }
@@ -45,7 +46,8 @@ async function stopApp() {
     profile: { uid: 'fixture', name: '离线恢复验证', xgh: 'fixture-0000', identity: '测试资料', depart: '', email: '', avatar: '' },
   };
   const encoded = Buffer.from(JSON.stringify(fixture)).toString('base64');
-  fs.writeFileSync(script, `Add-Type -AssemblyName System.Security\n$bytes = [Convert]::FromBase64String('${encoded}')\n$encrypted = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)\n$folder = Join-Path $env:LOCALAPPDATA 'cn.neu.portal.desktop'\nNew-Item -ItemType Directory -Path $folder -Force | Out-Null\n[IO.File]::WriteAllBytes((Join-Path $folder 'session.dpapi'), $encrypted)\n`);
+  const encodedDirectory = Buffer.from(sessionDirectory, 'utf8').toString('base64');
+  fs.writeFileSync(script, `Add-Type -AssemblyName System.Security\n$bytes = [Convert]::FromBase64String('${encoded}')\n$encrypted = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)\n$folder = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodedDirectory}'))\nNew-Item -ItemType Directory -Path $folder -Force | Out-Null\n[IO.File]::WriteAllBytes((Join-Path $folder 'session.dpapi'), $encrypted)\n`);
   const encrypted = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8' });
   assert.equal(encrypted.status, 0, encrypted.stderr);
   assert.ok(!fs.readFileSync(sessionFile).includes(Buffer.from('offline-fixture-only')));
@@ -53,7 +55,7 @@ async function stopApp() {
     startApp();
     const main = await connect();
     const state = await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('load_local_state'));
-    assert.ok(state.has_session);
+    assert.ok(state.hasSession);
     assert.equal(state.profile.name, '离线恢复验证');
     for (const context of browser.contexts()) {
       await context.route('https://**.neu.edu.cn/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Offline session restore fixture</p>' }));
@@ -78,7 +80,7 @@ async function stopApp() {
     await stopApp();
   }
   assert.ok(!fs.existsSync(sessionFile));
-  const result = { passed: true, syntheticOnly: true, processStarts: 2, cookieMetadata: ['host-only', 'Path=/tpass', 'Secure', 'HttpOnly', 'expiry'], checks: ['DPAPI ciphertext', 'cached profile after launch', 'native cookie restore', 'restore after process restart', 'clear removes snapshot'] };
+  const result = { passed: true, syntheticOnly: true, offlineNetworkBlocked: true, processStarts: 2, cookieMetadata: ['host-only', 'Path=/tpass', 'Secure', 'HttpOnly', 'expiry'], checks: ['DPAPI ciphertext', 'cached profile after launch', 'native cookie restore', 'restore after process restart', 'clear removes snapshot'] };
   const output = path.resolve(__dirname, '../outputs');
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, 'native-session-smoke.json'), JSON.stringify(result, null, 2));

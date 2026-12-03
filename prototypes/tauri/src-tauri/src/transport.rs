@@ -159,12 +159,14 @@ fn store_cookie(state: &mut StoredState, url: &Url, raw: &str) {
             expires,
             same_site: parsed.same_site().map(|s| s.to_string()),
         };
+        let key = (item.name.clone(), item.domain.clone(), item.path.clone());
         state
             .cookies
             .retain(|c| !(c.name == item.name && c.domain == item.domain && c.path == item.path));
         if active(&item) && !item.value.is_empty() {
             state.cookies.push(item)
         }
+        crate::mark_cookie_response(state, key);
     } else {
         absorb_response_cookie(state, url, raw)
     }
@@ -325,6 +327,9 @@ pub async fn request(
     content_type: Option<&str>,
     referer: Option<&str>,
 ) -> Result<Document, String> {
+    if crate::offline_smoke_enabled() {
+        return Err("离线 smoke 已禁用网络请求".into());
+    }
     let original = Url::parse(raw_url).map_err(|_| "目标地址无效")?;
     if !authorized(&original) {
         return Err("拒绝向未授权的校园或学习平台发送Cookie".into());
