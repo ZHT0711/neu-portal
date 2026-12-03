@@ -101,9 +101,11 @@ function applyPreferences(value: unknown): void {
 function hydrateLocal(incoming: LocalState): void {
   const identity = incoming.hasSession && incoming.profile ? parsePortalUser(incoming.profile) : null;
   const nextScope = identity?.uid || identity?.sid || '';
+  const sameAccount = incoming.hasSession && !!nextScope && accountScope === nextScope;
+  const previousData = state.local?.data;
   if (!incoming.hasSession || !nextScope || (accountScope && accountScope !== nextScope)) resetAccountData(nextScope);
   else if (!accountScope) accountScope = nextScope;
-  const data = incoming.data ?? state.local?.data ?? null;
+  const data = incoming.data ?? (sameAccount ? previousData : previousData ? { preferences: previousData.preferences, events: previousData.events } : null);
   state.local = { ...incoming, data };
   const preferences = data?.preferences && typeof data.preferences === 'object' ? data.preferences as Record<string, unknown> : null;
   applyPreferences(preferences);
@@ -673,10 +675,10 @@ function renderMore(): HTMLElement {
 }
 function renderAuthPanel(): HTMLElement {
   const panel = el('section', 'card auth-panel'); panel.append(sectionTitle('连接学校账户', 'OFFICIAL SIGN-IN'));
-  panel.append(el('p', 'muted', '优先在东北大学统一身份认证官方页面登录。本应用不保存密码。认证完成后，可手动刷新加密会话。'));
+  panel.append(el('p', 'muted', '优先在东北大学统一身份认证官方页面登录。密码认证可选择将续期凭据在本机加密保存。认证完成后，可手动刷新加密会话。'));
   const buttons = el('div', 'auth-actions'); buttons.append(button('打开学校官方登录页', 'cas', 'button primary'), button(state.pending ? '正在验证…' : '刷新已保存会话', 'refresh', 'button quiet')); panel.append(buttons);
   if (desktop) {
-    const disclosure = el('details', 'password-disclosure'); const summary = el('summary', '', '使用密码认证（仅在明确提交时发送）'); disclosure.append(summary);
+    const disclosure = el('details', 'password-disclosure'); disclosure.open = !!state.authChallenge; const summary = el('summary', '', '使用密码认证（仅在明确提交时发送）'); disclosure.append(summary);
     const warning = el('p', 'security-warning', '密码只通过本机 Tauri 命令提交，不写入浏览器存储、页面日志或示例数据。学校验证码/二次认证仍由官方流程决定。'); disclosure.append(warning);
     const form = el('form', 'login-form'); form.dataset.form = 'password';
     const userLabel = el('label', 'form-field'); userLabel.append(el('span', '', '学号 / 统一身份账号')); const user = el('input'); user.name = 'username'; user.autocomplete = 'username'; user.required = true; user.maxLength = 128; userLabel.append(user);
@@ -911,8 +913,10 @@ async function passwordAuth(form: HTMLFormElement): Promise<void> {
     if (!isCurrentSessionRequest(request)) return;
     const outcome = result.result;
     const requiresSecondFactor = typeof outcome !== 'string' && outcome.requiresSecondAuth === true;
+    hydrateLocal(result.state);
+    state.captcha = null; state.sms = null; state.authChallenge = '';
     if (requiresSecondFactor) { const message = typeof outcome === 'string' ? '' : outcome.message ?? ''; state.authChallenge = 'second-auth'; state.notice = message || '需要完成学校二次验证。'; state.tone = 'info'; await loadCaptcha(request); }
-    else { hydrateLocal(result.state); const message = typeof outcome === 'string' ? '' : outcome.message ?? ''; state.notice = message || '认证请求已完成。'; state.tone = 'good'; }
+    else { const message = typeof outcome === 'string' ? '' : outcome.message ?? ''; state.notice = message || '认证请求已完成。'; state.tone = 'good'; }
   } catch (error) { if (isCurrentSessionRequest(request)) notice(errText(error), 'error'); }
   finally { if (isCurrentSessionRequest(request)) setBusy(false); }
 }
@@ -933,7 +937,7 @@ async function submitSms(): Promise<void> {
   try {
     const result = await call('submit_second_auth_sms', { code, remember: state.remember });
     if (!isCurrentSessionRequest(request)) return;
-    hydrateLocal(result.state); state.sms = null; state.authChallenge = ''; notice('二次认证完成。', 'good');
+    hydrateLocal(result.state); state.captcha = null; state.sms = null; state.authChallenge = ''; notice('二次认证完成。', 'good');
   } catch (error) { if (isCurrentSessionRequest(request)) notice(errText(error), 'error'); }
   finally { if (isCurrentSessionRequest(request)) setBusy(false); }
 }

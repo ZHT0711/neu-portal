@@ -8,9 +8,10 @@ use tauri::{
 #[cfg(mobile)]
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+use crate::{cookie_applies_to_host, cookie_domain_allowed, cookie_is_current, StoredCookie};
+#[cfg(any(mobile, test))]
 use crate::{
-    cookie_applies_to_host, cookie_domain_allowed, cookie_is_current, is_auth_cookie, Profile,
-    StoredCookie, StoredState,
+    durable_non_account_data, is_auth_cookie, LocalStateView as MobileLocalState, StoredState,
 };
 #[cfg(mobile)]
 use crate::{
@@ -63,34 +64,6 @@ struct ReadCookiesPayload<'a> {
 #[derive(Debug, Serialize)]
 struct CookiesPayload<'a> {
     cookies: &'a [StoredCookie],
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct MobileLocalState {
-    has_session: bool,
-    profile: Option<Profile>,
-    sync_error: Option<String>,
-    data: serde_json::Value,
-    access_mode: String,
-    vpn_on: bool,
-}
-
-impl From<&StoredState> for MobileLocalState {
-    fn from(state: &StoredState) -> Self {
-        Self {
-            has_session: state.cookies.iter().any(is_auth_cookie),
-            profile: state.profile.clone(),
-            sync_error: None,
-            data: state.data.clone(),
-            access_mode: if state.access_mode.is_empty() {
-                "auto".into()
-            } else {
-                state.access_mode.clone()
-            },
-            vpn_on: state.vpn_on,
-        }
-    }
 }
 
 #[cfg(target_os = "ios")]
@@ -153,66 +126,12 @@ fn reject_untrusted_cookies(cookies: Vec<StoredCookie>) -> Vec<StoredCookie> {
         .collect()
 }
 
-fn durable_non_account_data(data: &serde_json::Value) -> serde_json::Value {
-    let Some(object) = data.as_object() else {
-        return serde_json::json!({});
-    };
-    let mut kept = serde_json::Map::new();
-    for key in [
-        "preferences",
-        "events",
-        "localEvents",
-        "plannerEvents",
-        "appsCache",
-        "apps",
-    ] {
-        if let Some(value) = object.get(key) {
-            kept.insert(key.into(), value.clone());
-        }
-    }
-    if let Some(cache) = object
-        .get("portalCache")
-        .and_then(serde_json::Value::as_object)
-    {
-        let mut public = serde_json::Map::new();
-        for key in ["apps", "news", "hotSearches"] {
-            if let Some(value) = cache.get(key) {
-                public.insert(key.into(), value.clone());
-            }
-        }
-        if !public.is_empty() {
-            kept.insert("portalCache".into(), serde_json::Value::Object(public));
-        }
-    }
-    serde_json::Value::Object(kept)
-}
-
 fn cookie_storage_scope_allowed(cookie: &StoredCookie) -> bool {
     let scope = cookie.host_scope.trim_start_matches('.');
     cookie_domain_allowed(scope)
         && cookie.domain.as_deref().is_none_or(|domain| {
             let domain = domain.trim_start_matches('.');
             cookie_domain_allowed(domain) && domain.eq_ignore_ascii_case(scope)
-        })
-}
-
-fn preserve_same_account(previous: &StoredState, cookies: &[StoredCookie]) -> bool {
-    let old_auth: Vec<_> = previous
-        .cookies
-        .iter()
-        .filter(|c| is_auth_cookie(c))
-        .collect();
-    let new_auth: Vec<_> = cookies.iter().filter(|c| is_auth_cookie(c)).collect();
-    !old_auth.is_empty()
-        && old_auth.len() == new_auth.len()
-        && old_auth.iter().all(|old| {
-            new_auth.iter().any(|new| {
-                old.name == new.name
-                    && old.value == new.value
-                    && old.domain == new.domain
-                    && old.path == new.path
-                    && old.host_only == new.host_only
-            })
         })
 }
 
@@ -417,46 +336,18 @@ pub(crate) async fn capture_login_state(
     plugin: State<'_, NativeSessionPlugin>,
 ) -> Result<MobileLocalState, String> {
     trusted_local_main(&window)?;
+    crate::browser_data::cancel_all();
     let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    let _serial = crate::SESSION_OPERATIONS.lock().await;
     let cookies = read_webview_cookies(&plugin, &window).await?;
     if !cookies.iter().any(is_auth_cookie) {
         return Err("尚未读取到认证票据，请先在学校认证页完成登录".into());
     }
     let previous = read_native_state(&app).unwrap_or_default();
-    let same_account = preserve_same_account(&previous, &cookies);
-    let mut state = StoredState {
-        cookies: cookies.clone(),
-        profile: if same_account {
-            previous.profile.clone()
-        } else {
-            None
-        },
-        credentials: if same_account {
-            previous.credentials.clone()
-        } else {
-            None
-        },
-        data: if same_account {
-            previous.data.clone()
-        } else {
-            durable_non_account_data(&previous.data)
-        },
-        ..previous.clone()
-    };
+    let mut state = crate::state_after_capture(previous.clone(), cookies);
     let sync = fetch_portal_profile(&mut state).await;
     if let Ok(profile) = &sync {
-        if !same_account
-            && previous
-                .profile
-                .as_ref()
-                .is_some_and(|old| crate::same_profile_account(old, profile))
-        {
-            // Cookie values can rotate during a same-account web login. Restore
-            // account-scoped caches only after the fresh profile proves identity.
-            state.data = previous.data.clone();
-            state.credentials = previous.credentials.clone();
-        }
-        state.profile = Some(profile.clone());
+        crate::accept_captured_profile(&mut state, &previous, profile.clone());
     }
     crate::write_current_state(&app, &state, revision)?;
     let _ = restore_webview_cookies(&plugin, &window, &state.cookies).await;
@@ -516,6 +407,7 @@ pub(crate) async fn clear_local_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Profile;
     use url::Url;
 
     fn cookie(name: &str, value: &str, host: &str) -> StoredCookie {
@@ -567,18 +459,6 @@ mod tests {
                 ..Profile::default()
             }
         ));
-    }
-
-    #[test]
-    fn login_identity_accepts_uid_or_student_number() {
-        let profile = Profile {
-            uid: "uid-1".into(),
-            xgh: "20260042".into(),
-            ..Profile::default()
-        };
-        assert!(crate::profile_matches_login(&profile, "uid-1"));
-        assert!(crate::profile_matches_login(&profile, "20260042"));
-        assert!(!crate::profile_matches_login(&profile, "other"));
     }
 
     #[test]

@@ -179,7 +179,6 @@ fn host_only_default() -> bool {
 
 pub(crate) type CookieKey = (String, Option<String>, String);
 
-#[allow(dead_code)]
 pub(crate) fn same_profile_account(left: &Profile, right: &Profile) -> bool {
     if !left.uid.is_empty() || !right.uid.is_empty() {
         return !left.uid.is_empty() && left.uid == right.uid;
@@ -187,9 +186,14 @@ pub(crate) fn same_profile_account(left: &Profile, right: &Profile) -> bool {
     !left.xgh.is_empty() && left.xgh == right.xgh
 }
 
-pub(crate) fn profile_matches_login(profile: &Profile, login: &str) -> bool {
-    let login = login.trim();
-    !login.is_empty() && (profile.uid == login || profile.xgh == login)
+fn retain_verified_account_data(state: &mut StoredState, previous: Option<&Profile>) -> bool {
+    let same = previous
+        .zip(state.profile.as_ref())
+        .is_some_and(|(old, new)| same_profile_account(old, new));
+    if !same {
+        state.data = durable_non_account_data(&state.data);
+    }
+    same
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -220,10 +224,10 @@ pub(crate) struct StoredState {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-struct LocalStateView {
+pub(crate) struct LocalStateView {
     has_session: bool,
     profile: Option<Profile>,
-    sync_error: Option<String>,
+    pub(crate) sync_error: Option<String>,
     data: serde_json::Value,
     access_mode: String,
     vpn_on: bool,
@@ -236,7 +240,11 @@ impl From<&StoredState> for LocalStateView {
             profile: state.profile.clone(),
             sync_error: None,
             data: state.data.clone(),
-            access_mode: state.access_mode.clone(),
+            access_mode: if state.access_mode.is_empty() {
+                "auto".into()
+            } else {
+                state.access_mode.clone()
+            },
             vpn_on: state.vpn_on,
         }
     }
@@ -1179,6 +1187,24 @@ fn state_after_capture(previous: StoredState, cookies: Vec<StoredCookie>) -> Sto
     }
 }
 
+fn accept_captured_profile(state: &mut StoredState, previous: &StoredState, profile: Profile) {
+    let same = previous
+        .profile
+        .as_ref()
+        .is_some_and(|old| same_profile_account(old, &profile));
+    state.data = if same {
+        previous.data.clone()
+    } else {
+        durable_non_account_data(&previous.data)
+    };
+    state.credentials = if same {
+        previous.credentials.clone()
+    } else {
+        None
+    };
+    state.profile = Some(profile);
+}
+
 #[cfg(not(mobile))]
 #[tauri::command]
 async fn capture_login_state(
@@ -1201,11 +1227,11 @@ async fn capture_login_state(
         return Err("尚未读取到认证票据，请先在学校页面完成登录".into());
     }
     let previous = read_state(&app).unwrap_or_default();
-    let mut state = state_after_capture(previous, cookies);
+    let mut state = state_after_capture(previous.clone(), cookies);
     write_current_state(&app, &state, revision)?;
     let result = fetch_portal_profile(&mut state).await;
     if let Ok(profile) = &result {
-        state.profile = Some(profile.clone());
+        accept_captured_profile(&mut state, &previous, profile.clone());
     }
     write_current_state(&app, &state, revision)?;
     if let Some(login) = app.get_webview_window("cas-login") {
@@ -1351,18 +1377,12 @@ async fn authenticate_password(
     browser_data::cancel_all();
     let _serial = SESSION_OPERATIONS.lock().await;
     let mut state = read_state(&app)?;
-    let same_account = state
-        .profile
-        .as_ref()
-        .is_some_and(|profile| profile_matches_login(profile, &username));
-    let preferences = durable_non_account_data(&state.data);
+    let previous_profile = state.profile.clone();
     let result = auth::password(&mut state, &username, &password, remember).await?;
     if result["requiresSecondAuth"] != true && !state.cookies.iter().any(is_auth_cookie) {
         return Err("CAS未返回有效校园会话，请在官方认证页完成登录".into());
     }
-    if !same_account {
-        state.data = preferences;
-    }
+    retain_verified_account_data(&mut state, previous_profile.as_ref());
     write_current_state(&app, &state, revision)?;
     Ok(json!({"result": result, "state": LocalStateView::from(&state)}))
 }
@@ -1424,7 +1444,13 @@ async fn refresh_portal_session(
     if offline_smoke_enabled() {
         return Ok(LocalStateView::from(&state));
     }
+    let previous_profile = state.profile.clone();
     let result = auth::refresh(&mut state).await;
+    if !retain_verified_account_data(&mut state, previous_profile.as_ref()) && result.is_ok() {
+        // A renewed session for a different identity must not auto-login later
+        // using the previous account's saved password.
+        state.credentials = None;
+    }
     if revision != SESSION_REVISION.load(Ordering::SeqCst) {
         return Err("会话验活已取消".into());
     }
@@ -1980,6 +2006,88 @@ mod tests {
         assert_eq!(merged["portalCache"]["profile"]["name"], "account A");
         assert_eq!(merged["gradeCache"]["account"], "A");
         assert_eq!(merged["learning"]["account"], "A");
+    }
+
+    #[test]
+    fn captured_profiles_control_cache_and_credential_ownership() {
+        let mut previous = StoredState {
+            profile: Some(Profile {
+                uid: "A".into(),
+                xgh: "42".into(),
+                ..Profile::default()
+            }),
+            credentials: Some(auth::Credentials {
+                username: "42".into(),
+                password: "fixture".into(),
+            }),
+            data: json!({"preferences": {"theme": "dark"}, "gradeCache": {"owner": "A"},
+                "portalCache": {"profile": {"uid": "A"}, "dataCards": ["A"], "apps": ["public"]}}),
+            ..StoredState::default()
+        };
+        absorb_response_cookie(
+            &mut previous,
+            &Url::parse("https://pass.neu.edu.cn/tpass/login").unwrap(),
+            "CASTGC=original; Path=/tpass; Secure; HttpOnly",
+        );
+        for rotated in [false, true] {
+            for identity in [Some("A"), Some("B"), None] {
+                let mut cookies = previous.cookies.clone();
+                if rotated {
+                    cookies[0].value = "rotated".into();
+                }
+                let mut captured = state_after_capture(previous.clone(), cookies.clone());
+                let profile = Profile {
+                    uid: identity.unwrap_or_default().into(),
+                    xgh: "42".into(),
+                    ..Profile::default()
+                };
+                accept_captured_profile(&mut captured, &previous, profile.clone());
+                assert_eq!(captured.profile.as_ref(), Some(&profile));
+                assert_eq!(
+                    captured.cookies, cookies,
+                    "keep new ticket, not the old one"
+                );
+                assert_eq!(captured.data["preferences"]["theme"], "dark");
+                assert_eq!(captured.data["portalCache"]["apps"], json!(["public"]));
+                if identity == Some("A") {
+                    assert_eq!(captured.data, previous.data);
+                    assert_eq!(captured.credentials, previous.credentials);
+                } else {
+                    assert!(captured.data.get("gradeCache").is_none());
+                    assert!(captured.data["portalCache"].get("profile").is_none());
+                    assert!(captured.data["portalCache"].get("dataCards").is_none());
+                    assert!(captured.credentials.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn authentication_cache_follows_verified_profile_not_submitted_username() {
+        let previous = Profile {
+            uid: "A".into(),
+            xgh: "42".into(),
+            ..Profile::default()
+        };
+        for next in [
+            Some(previous.clone()),
+            Some(Profile {
+                uid: "B".into(),
+                xgh: "42".into(),
+                ..Profile::default()
+            }),
+            None,
+        ] {
+            let same = next.as_ref() == Some(&previous);
+            let mut state = StoredState {
+                profile: next,
+                data: json!({"events": [], "gradeCache": ["A"]}),
+                ..StoredState::default()
+            };
+            retain_verified_account_data(&mut state, Some(&previous));
+            assert_eq!(state.data.get("gradeCache").is_some(), same);
+            assert_eq!(state.data["events"], json!([]));
+        }
     }
 
     #[test]

@@ -15,14 +15,14 @@
 |---|---|---|---|
 | I-01 | 账号数据不能由旧账号的异步响应写入当前账号 | 前端 `accountEpoch/accountScope/accountRequestGenerations` 在 dashboard、课表、成绩、卡务、学习同步的成功/失败路径统一检查；UI smoke 延迟账号甲 dashboard 后切到账号乙，旧响应未恢复甲 | 检查通过 |
 | I-02 | 退出、换账号、演示模式切换会使在途会话/采集结果失效 | `SESSION_REVISION`、`sessionRequestEpoch`、`browser_data::cancel_all` 与前端资源 generation；UI smoke 验证退出后延迟学习响应不能复活任务 | 检查通过 |
-| I-03 | 新账号不会继承旧账号的 profile、课表、成绩、卡、学习报告 | Rust `state_after_capture`/移动端 `preserve_same_account` 只在认证 Cookie 完全不变时保留账户数据；前端 `resetAccountData` 清空账户资源；领域和 Rust 测试覆盖 | 检查通过（测试范围内） |
+| I-03 | 成功确认的新账号不能继承旧账号的 profile、课表、成绩、卡、学习报告 | 桌面/移动 `accept_captured_profile` 以新资料验证身份；密码认证/续期也比较返回资料；前端换号时缺少 data 不再回退旧账号整包。反例与 SMT 模型见 `tauri-account-cache-proof-20261204.md` | SMT 过滤模型已证明；Rust/UI 对应检查通过；真实资料可信性是假设 |
 | I-04 | partial profile 可以补充字段，但显式 uid/sid 冲突不能合并 | `samePortalAccount` 与 `mergePortalUser` 的正向 uid/sid 规则；domain suite 覆盖互补字段、uid 冲突、sid 冲突 | 检查通过 |
 | I-05 | 前端普通保存不能覆盖 Cookie、凭据、profile 或账户缓存保护字段 | Rust `merge_user_mutable_data` 只接受 preferences/events；`save_data` 在锁内合并并做 512 KiB 限制；Rust 测试尝试覆盖保护字段 | 检查通过 |
 | I-06 | 清除会话必须保留应用级偏好和本机日程，但清除账户数据与远端窗口 | `durable_non_account_data`、`clear_local_session` 删除会话文件、清理 Cookie/窗口并只保留设备数据；Rust 测试覆盖 | 检查通过（Windows路径） |
 | I-07 | 设备存储中不能出现明文 Cookie/密码回退 | Windows 使用 DPAPI；Android Keystore AES-GCM；iOS Keychain；Rust/mobile 静态结构测试检查响应和快照不暴露字段 | 检查通过（静态/单元）；真实设备未验证 |
 | I-08 | Cookie 只能在声明的域、路径、协议、期限内使用 | `cookie_domain_allowed`、`cookie_applies_to_host`、`reject_untrusted_cookies`、移动原生校验和传输层 allowlist；Rust cookie/domain 测试覆盖攻击域名、路径、过期值 | 检查通过（夹具） |
 | I-09 | 认证成功必须有有效校园认证 Cookie，不能只凭 profile 判断成功 | `authenticate_password`、`submit_second_auth_sms`、CAS capture 均检查 `is_auth_cookie` | 检查通过 |
-| I-10 | 同一账号的认证 Cookie 未变化时，非认证 Cookie 和缓存可保留；变化时不能盲目保留账户数据 | `state_after_capture` 与移动端 `preserve_same_account` 以 Cookie 集合的 name/value/domain/path/host_only 比较；Rust 测试覆盖 | 检查通过（模型范围） |
+| I-10 | 票据变化不能单独决定缓存归属；未变化也不能压过明确的资料冲突 | `state_after_capture` 的离线初始保留以票据比较决定；成功取得资料后，统一通过 `accept_captured_profile` 再判断身份，相同则恢复缓存/凭据，不同或资料缺失则过滤。已构造“相同票据、新 UID”反例并修复 | SMT 身份/过滤模型 + Rust 不变/轮换票据交叉回归；失败离线路径仍按旧票据保留 |
 
 ## 2. 网络、线路与 URL 安全
 
@@ -63,8 +63,8 @@
 | I-33 | 演示数据不能伪装成真实账号数据，退出演示后不能污染 live state | demo snapshot 每次复制、卡/学习不伪造 live 数据、UI smoke 检查演示标识与目录隔离 | 检查通过（夹具） |
 | I-34 | 主题、动态 accent、大字、减少动态和窄屏布局不能破坏主要操作 | UI smoke 覆盖 system theme、rose、iOS interface、reduced motion、large text、Android mock accent、390/700px 无溢出 | 检查通过（浏览器/mock native） |
 | I-35 | 合成 Cookie/session 恢复 smoke 不能把测试凭据发往校园网络 | Debug-only `NEU_TAURI_OFFLINE_SMOKE=1` 在会话刷新、门户 profile 请求和统一 transport 入口拒绝网络；synthetic DPAPI 两进程 smoke 使用隔离 identifier/data dir、模拟 WebView 校园响应，验证进程重启后 Cookie metadata 恢复；release 构建该环境开关恒 false | 检查通过（代码路径 + 隔离 fixture） |
-| I-37 | 移动端登录后 Cookie 值轮换不能因为值变化而丢弃同一账号的缓存；不同账号不能继承旧账号缓存 | `capture_login_state` 在新 Cookie 与旧 Cookie 不完全相等时，先用新会话读取 profile，再以 uid（存在时）或 xgh 证明同一身份后恢复账号缓存；无法证明时仅保留设备/公开数据。Rust identity regressions cover uid precedence, xgh fallback and login identifier matching | 代码不变量归纳 + 44 项 Rust 单测；真实移动设备和校园 SSO 仍未验证 |
-| I-36 | 并行 dashboard/card-detail 请求中，同一 Cookie 的 Set-Cookie 更新或删除必须按实际处理顺序取最新值，陈旧快照不能覆盖或复活 Cookie | `StoredState.cookie_response_revisions` 只存于运行时且 `serde(skip)`；门户和 WebVPN响应每次 Set-Cookie 更新/过期删除都取得全进程原子序号。fork 合并只接受比 target 更新的序号，删除通过无 cookie 的版本 tombstone 保存；Rust 测试覆盖并发快照按相反顺序回收及刷新/删除冲突，实际响应 Cookie helper 也验证更新/删除打戳 | 归纳不变量：对每个 key，merge 后状态等于已合并分支中最大 revision 对应的 cookie 或删除；44 项 Rust 单测覆盖，但不涵盖服务器行为 |
+| I-37 | Cookie 值轮换不应丢弃已确认同一账号的缓存；明确的新身份不能继承旧缓存/凭据 | 桌面和移动共用 `LocalStateView`、捕获转换与 `accept_captured_profile`；UID 优先、双空 UID 才回退非空 xgh。密码认证以返回资料而非提交账号判断。SMT 12 个命题的否定均 UNSAT、2 个旧行为反例 SAT，详情见独立证明记录 | SMT 抽象模型已证明；Rust release 45 项与 UI 回归；真实移动设备/校园 SSO 未验证 |
+| I-36 | 并行 dashboard/card-detail 请求中，同一 Cookie 的 Set-Cookie 更新或删除必须按实际处理顺序取最新值，陈旧快照不能覆盖或复活 Cookie | `StoredState.cookie_response_revisions` 只存于运行时且 `serde(skip)`；门户和 WebVPN响应每次 Set-Cookie 更新/过期删除都取得全进程原子序号。fork 合并只接受比 target 更新的序号，删除通过无 cookie 的版本 tombstone 保存；Rust 测试覆盖并发快照按相反顺序回收及刷新/删除冲突，实际响应 Cookie helper 也验证更新/删除打戳 | 归纳不变量：对每个 key，merge 后状态等于已合并分支中最大 revision 对应的 cookie 或删除；45 项 Rust 单测覆盖，但不涵盖服务器行为 |
 
 ## 5. 已发现的明确反例/不可声称项
 
@@ -73,6 +73,8 @@
 3. **真实登录、校园网络、真实 Cookie、Android 设备和 iOS 构建/运行不能由当前夹具证明。** 当前环境没有 Android 设备/模拟器，iOS 不能在本机编译；因此“移动端 SSO 持久化始终有效”存在外部验证缺口。
 4. **浏览器迁移仍不完整。** Windows 隔离桌面原生 smoke 已实测服务工具栏后退/前进/刷新/复制/关闭，并验证 remote IPC 拒绝；系统浏览器打开已实现自定义原生动作及 allowlist parser，但没有实测系统默认浏览器启动。桌面 UA、权限、新窗口、HTTP 兼容与 HTTPS 认证保护组合，以及 Android/iOS 真实设备浏览器控件仍未验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。
+
+6. **身份/缓存保留的具体反例已修复，但证明有边界。** 相同票据配合不同 UID、提交账号相同但返回身份不同、前端换号响应省略 data、二次认证时未应用已退出状态，均有反例与回归；`tauri-account-cache-proof-20261204.md` 记录 12 个 SMT 命题和 2 个 SAT 反例。模型依赖门户身份可信、公开缓存确实公开等假设，不证明服务端身份、外部 WebView Cookie 归属或 Rust 编译语义。
 
 ## 6. 当前可复现门禁
 
@@ -87,8 +89,8 @@ cd E:/NEUPortal
 cargo test --release --features tauri/custom-protocol --manifest-path prototypes/tauri/src-tauri/Cargo.toml
 ```
 
-最近复测：前端 build 通过；domain 28/28；Rust release 44/44；UI smoke 覆盖目录索引、全部返回数据卡和缓存失败提示；最新 12,062 项真 DOM perf 指标见第 5 节；Windows 隔离桌面 smoke 验证远端 IPC、服务 URL 拦截及工具栏 back/forward/reload/copy/close；synthetic DPAPI 两进程恢复 smoke 通过，`offlineNetworkBlocked: true`，Debug-only gate 阻止测试 Cookie 发往校园端。Android arm64 debug APK 已在移动身份缓存修复后重建，SHA-256 `AAFA52C296F48D8D00BA5CF9E110D935FD01851EC2A9E6FC136D5B11B6544B89`；无设备/模拟器，iOS 无构建/运行证据。所有门禁仅证明所列范围，整体 100×、半库缩减、真实账号与平台全迁移仍未证明。
+最近复测：前端 build 通过；domain 28/28；Rust release 45/45 且 `RUSTFLAGS=-D warnings` 通过；UI smoke 覆盖目录索引、全部返回数据卡、缺 data 的换号、二次认证清理/短信完成与缓存失败提示；12 个账号缓存 SMT 命题的否定为 UNSAT、2 个旧行为反例为 SAT。最新 12,062 项真 DOM perf 指标见第 5 节；Windows 隔离 debug EXE SHA-256 `E483BEA316FFD9E2F1F35AAFFA4F830465702A4423D30B274159CCBFCDC573DB`，该版本原生 smoke 和 synthetic DPAPI 两进程恢复 smoke 均通过，`offlineNetworkBlocked: true`；正常用户会话哈希前后相同。Android arm64 debug APK 已覆盖本次统一身份/缓存及二次认证 UI 修复，395,716,938 bytes，SHA-256 `546DE709FE1BB913EB60ADD0D691F49657F23718A5E008E60FB676DB58B848A8`；无设备/模拟器，iOS 无构建/运行证据。所有门禁仅证明所列范围，整体 100×、半库缩减、真实账号与平台全迁移仍未证明。
 
 ## 7. 结论
 
-在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25 部分验证，远端校园协议、真实设备、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对有界 Cookie fork 状态合并的归纳不变量，I-37 是对移动端登录身份确认后缓存恢复的归纳不变量；二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。
+在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25 部分验证，远端校园协议、真实设备、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对有界 Cookie fork 状态合并的归纳不变量；I-03/I-10/I-37 的身份/键过滤抽象模型有 SMT 证明，Rust/UI 对应关系由回归与审阅检查，未机械证明。二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。

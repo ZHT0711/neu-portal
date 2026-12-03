@@ -154,8 +154,8 @@ const { chromium } = require('playwright');
 
     const nativeContext = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     await nativeContext.addInitScript(() => {
-      const accountA = { hasSession: true, profile: { uid: 'fixture-user-a', sid: 'A-001', name: '测试用户甲' }, data: {}, accessMode: 'auto', vpnOn: false };
-      const accountB = { hasSession: true, profile: { uid: 'fixture-user-b', sid: 'B-002', name: '测试用户乙' }, data: {}, accessMode: 'auto', vpnOn: false };
+      const accountA = { hasSession: true, profile: { uid: 'fixture-user-a', sid: 'A-001', name: '测试用户甲' }, data: { portalCache: { profile: { uid: 'fixture-user-a', sid: 'A-001', name: '测试用户甲' } } }, accessMode: 'auto', vpnOn: false };
+      const accountB = { hasSession: true, profile: { uid: 'fixture-user-b', sid: 'B-002', name: '测试用户乙' }, accessMode: 'auto', vpnOn: false };
       const signedOut = { hasSession: false, profile: null, data: {}, accessMode: 'auto', vpnOn: false };
       let activeLocal = accountA;
       window.__portalWeekCalls = 0;
@@ -177,7 +177,17 @@ const { chromium } = require('playwright');
         if (command === 'load_local_state' || command === 'refresh_portal_session') return activeLocal;
         if (command === 'clear_local_session') { activeLocal = signedOut; return signedOut; }
         if (command === 'capture_login_state') return activeLocal;
-        if (command === 'authenticate_password') { activeLocal = accountB; return { result: 'ok', state: accountB }; }
+        if (command === 'authenticate_password') {
+          if (window.__challengeNextPassword) {
+            window.__challengeNextPassword = false;
+            activeLocal = signedOut;
+            return { result: { requiresSecondAuth: true }, state: signedOut };
+          }
+          activeLocal = accountB; return { result: 'ok', state: accountB };
+        }
+        if (command === 'second_auth_captcha') return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        if (command === 'request_second_auth_sms') { window.__smsRequested = args.code; return; }
+        if (command === 'submit_second_auth_sms') { activeLocal = accountB; return { result: 'ok', state: accountB }; }
         if (command === 'portal_dashboard') {
           if (window.__delayNextDashboard) { window.__delayNextDashboard = false; window.__dashboardPending = true; return new Promise(resolve => { window.__resolveDashboard = () => resolve({ profile: accountA.profile }); }); }
           return activeLocal.profile ? { profile: activeLocal.profile } : {};
@@ -261,6 +271,26 @@ const { chromium } = require('playwright');
     await nativePage.evaluate(() => window.__resolveCollect?.());
     await nativePage.waitForTimeout(30);
     assert.equal(await nativePage.getByText('stale Alpha homework', { exact: true }).count(), 0, 'a superseded same-account learning sync cannot overwrite the latest report');
+    await nativePage.locator('[data-action="go:settings"]').first().click();
+    await nativePage.locator('.password-disclosure > summary').click();
+    await nativePage.locator('input[name="username"]').fill('B-002');
+    await nativePage.locator('input[name="password"]').fill('fixture-only');
+    await nativePage.evaluate(() => { window.__challengeNextPassword = true; });
+    await nativePage.locator('.login-form button[type="submit"]').click();
+    await nativePage.locator('.captcha-row').waitFor({ state: 'attached' });
+    assert.equal(await nativePage.locator('.account-profile').count(), 0, 'a second-factor challenge invalidates the old signed-in identity');
+    await nativePage.locator('[data-action="go:learning"]').first().click();
+    assert.equal(await nativePage.locator('[data-learning-task]').count(), 0, 'a second-factor challenge clears private learning reports');
+    await nativePage.locator('[data-action="go:settings"]').first().click();
+    await nativePage.locator('input[name="captcha"]').fill('graphic-fixture');
+    await nativePage.locator('[data-action="request-sms"]').click();
+    await nativePage.waitForFunction(() => window.__smsRequested === 'graphic-fixture');
+    await nativePage.locator('input[name="smsCode"]').fill('123456');
+    await nativePage.locator('[data-action="submit-sms"]').click();
+    await nativePage.locator('.notice').filter({ hasText: '二次认证完成。' }).waitFor();
+    assert.match(await nativePage.locator('.account-profile').innerText(), /测试用户乙/);
+    assert.equal(await nativePage.locator('.captcha-row').count(), 0, 'successful SMS authentication clears the challenge');
+    await nativePage.locator('[data-action="go:learning"]').first().click();
     await nativePage.evaluate(() => { window.__delayNextCollect = true; window.__collectPending = false; });
     await nativePage.locator('[data-action="learning-sync:mooc"]').click();
     await nativePage.waitForFunction(() => window.__collectPending === true);
