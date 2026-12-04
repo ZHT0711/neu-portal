@@ -80,6 +80,125 @@ pub fn wrap(raw: &Url) -> Result<Url, String> {
     wrapped.set_fragment(raw.fragment());
     Ok(wrapped)
 }
+fn browser_target(raw: &Url) -> Result<Url, String> {
+    if !is_vpn(raw) {
+        return authorized(raw)
+            .then(|| raw.clone())
+            .ok_or("服务地址不受信任".into());
+    }
+    if !authorized(raw) {
+        return Err("网关地址不受信任".into());
+    }
+    let segments: Vec<_> = raw.path().splitn(4, '/').collect();
+    if segments.len() < 3 {
+        return Ok(raw.clone());
+    }
+    let (scheme, port) = segments[1]
+        .split_once('-')
+        .map_or((segments[1], None), |(scheme, port)| (scheme, Some(port)));
+    if !matches!(scheme, "http" | "https") {
+        return Ok(raw.clone());
+    }
+    let encoded = segments[2];
+    let prefix = hex(VPN_KEY);
+    if !encoded.starts_with(&prefix) || encoded.len() <= prefix.len() || encoded.len() % 2 != 0 {
+        return Err("网关主机编码无效".into());
+    }
+    let encrypted = (prefix.len()..encoded.len())
+        .step_by(2)
+        .map(|at| {
+            encoded
+                .get(at..at + 2)
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                .ok_or("网关主机编码无效")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let cipher = Aes128::new(VPN_KEY.into());
+    let mut feedback = *VPN_KEY;
+    let mut plain = Vec::new();
+    for chunk in encrypted.chunks(16) {
+        let mut block = aes::Block::from(feedback);
+        cipher.encrypt_block(&mut block);
+        plain.extend(chunk.iter().enumerate().map(|(i, byte)| byte ^ block[i]));
+        if chunk.len() == 16 {
+            feedback.copy_from_slice(chunk);
+        }
+    }
+    let host = String::from_utf8(plain).map_err(|_| "网关主机编码无效")?;
+    if !host
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte))
+    {
+        return Err("网关主机无效".into());
+    }
+    let authority = port.map_or_else(|| host.clone(), |port| format!("{host}:{port}"));
+    let mut direct = Url::parse(&format!(
+        "{scheme}://{authority}/{}",
+        segments.get(3).unwrap_or(&"")
+    ))
+    .map_err(|_| "网关目标无效")?;
+    direct.set_query(raw.query());
+    direct.set_fragment(raw.fragment());
+    authorized(&direct)
+        .then_some(direct)
+        .ok_or("网关目标不受信任".into())
+}
+fn browser_supports_vpn(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    authorized(url)
+        && host != "pass.neu.edu.cn"
+        && host != "webvpn.neu.edu.cn"
+        && (crate::is_neu_host(host) || host.parse::<std::net::Ipv4Addr>().is_ok())
+}
+fn browser_route(state: &StoredState, raw: &Url) -> Result<Url, String> {
+    let direct = browser_target(raw)?;
+    let mode = if state.access_mode.is_empty() {
+        "auto"
+    } else {
+        state.access_mode.as_str()
+    };
+    let gateway = match mode {
+        "direct" => false,
+        "webvpn" => true,
+        "auto" if direct.host_str() == Some("personal.neu.edu.cn") => state.portal_via_gateway,
+        "auto" => current_campus(state) == Some(false) || state.vpn_on,
+        _ => return Err("网络线路设置无效".into()),
+    };
+    if gateway && browser_supports_vpn(&direct) {
+        wrap(&direct)
+    } else {
+        Ok(direct)
+    }
+}
+pub(crate) async fn prepare_browser_url(state: &mut StoredState, raw: &Url) -> Result<Url, String> {
+    let direct = browser_target(raw)?;
+    if browser_supports_vpn(&direct) {
+        let mode = if state.access_mode.is_empty() {
+            "auto"
+        } else {
+            state.access_mode.as_str()
+        };
+        // Without an app session, auto leaves the page free to display its own
+        // login. Explicit gateway mode can still open the gateway sign-in page.
+        if mode == "auto"
+            && direct.host_str() != Some("personal.neu.edu.cn")
+            && !state.cookies.is_empty()
+            && !crate::offline_smoke_enabled()
+        {
+            let reachable = match current_campus(state) {
+                Some(value) => value,
+                None => probe_campus().await,
+            };
+            state.campus_probed = Some((chrono::Utc::now().timestamp(), reachable));
+            state.vpn_on = !reachable;
+        }
+        let routed = browser_route(state, &direct)?;
+        if is_vpn(&routed) && has_cas(state) && !has_ticket(state) {
+            exchange_vpn(state).await?;
+        }
+    }
+    browser_route(state, &direct)
+}
 fn is_vpn(url: &Url) -> bool {
     url.host_str() == Some("webvpn.neu.edu.cn")
 }
@@ -226,6 +345,9 @@ async fn exchange_vpn(state: &mut StoredState) -> Result<(), String> {
     }
     if !has_cas(state) {
         return Err("校外访问需先完成统一身份认证".into());
+    }
+    if crate::offline_smoke_enabled() {
+        return Err("离线 smoke 已禁用WebVPN换票".into());
     }
     let client = client(state)?;
     let mut current=Url::parse("https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fwebvpn.neu.edu.cn%2Flogin%3Fcas_login%3Dtrue").unwrap();
@@ -565,6 +687,55 @@ mod tests {
         assert_eq!(wrap(&wrapped).unwrap(), wrapped);
         assert_eq!(wrapped.query(), Some("q=1"));
         assert_eq!(wrapped.fragment(), Some("part"));
+    }
+    #[test]
+    fn browser_routes_roundtrip_and_follow_selected_access_mode() {
+        for raw in [
+            "http://jwxt.neu.edu.cn/path?q=%E4%B8%AD#part",
+            "http://210.30.202.96:8080/a",
+            "https://personal.neu.edu.cn/portal",
+        ] {
+            let direct = Url::parse(raw).unwrap();
+            let wrapped = wrap(&direct).unwrap();
+            assert_eq!(browser_target(&wrapped).unwrap(), direct);
+            let mut state = StoredState {
+                access_mode: "direct".into(),
+                ..Default::default()
+            };
+            assert_eq!(browser_route(&state, &wrapped).unwrap(), direct);
+            state.access_mode = "webvpn".into();
+            assert_eq!(browser_route(&state, &direct).unwrap(), wrapped);
+            state.access_mode = "auto".into();
+            assert_eq!(browser_route(&state, &direct).unwrap(), direct);
+            state.campus_probed = Some((chrono::Utc::now().timestamp(), false));
+            assert_eq!(
+                browser_route(&state, &direct).unwrap(),
+                if direct.host_str() == Some("personal.neu.edu.cn") {
+                    direct.clone()
+                } else {
+                    wrapped.clone()
+                }
+            );
+            state.portal_via_gateway = true;
+            assert_eq!(browser_route(&state, &direct).unwrap(), wrapped);
+        }
+        let state = StoredState {
+            access_mode: "webvpn".into(),
+            ..Default::default()
+        };
+        for raw in [
+            "https://pass.neu.edu.cn/tpass/login",
+            "https://www.icourse163.org/",
+            "https://mooc1.chaoxing.com/",
+            "https://webvpn.neu.edu.cn/login",
+        ] {
+            let direct = Url::parse(raw).unwrap();
+            assert_eq!(browser_route(&state, &direct).unwrap(), direct);
+        }
+        assert!(
+            browser_target(&Url::parse("https://webvpn.neu.edu.cn/http/abcd/path").unwrap())
+                .is_err()
+        );
     }
     #[test]
     fn secure_session_is_independent_of_network_probe_age() {

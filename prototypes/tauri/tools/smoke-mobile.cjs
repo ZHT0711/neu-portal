@@ -35,7 +35,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     await context.route(/^https?:\/\/(?!tauri\.localhost|localhost)/, async route => {
       const url = new URL(route.request().url());
       requests.push(url.origin + url.pathname);
-      if (!['jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com'].includes(url.host)) { blocked++; await route.abort(); return; }
+      if (!['jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com', 'webvpn.neu.edu.cn'].includes(url.host)) { blocked++; await route.abort(); return; }
       if (url.pathname.endsWith('schoolCalendars.do')) {
         calendarSeen++;
         if (holdCalendar) await new Promise(resolve => { releaseCalendar = resolve; });
@@ -175,6 +175,33 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   });
   await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
   assert.equal(retainedUncapturedCookie, false, 'logout clears webpage Cookies missing from the persisted Rust snapshot');
+  // Selecting a browser route must affect the actual native destination.
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('set_access_mode', { mode: 'webvpn' }));
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', { name: '网关线路夹具', url: 'http://jwxt.neu.edu.cn/path?q=fixture#route' }));
+  let gatewayPage;
+  for (let i = 0; i < 60; i++) {
+    gatewayPage = pages().find(p => p.url().startsWith('https://webvpn.neu.edu.cn/http/'));
+    if (gatewayPage) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(gatewayPage, 'WebVPN selection changes the native service URL');
+  await gatewayPage.waitForLoadState('domcontentloaded');
+  const gatewayUrl = gatewayPage.url();
+  assert.equal(new URL(gatewayUrl).search, '?q=fixture');
+  assert.equal(new URL(gatewayUrl).hash, '#route');
+  await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('set_access_mode', { mode: 'direct' }));
+  await main.evaluate(url => window.__TAURI_INTERNALS__.invoke('open_service', { name: '直连还原夹具', url }), gatewayUrl);
+  let directPage;
+  for (let i = 0; i < 60; i++) {
+    directPage = pages().find(p => p.url() === 'http://jwxt.neu.edu.cn/path?q=fixture#route');
+    if (directPage) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(directPage, 'direct selection unwraps the gateway URL');
+  await directPage.waitForLoadState('domcontentloaded');
+  await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('clear_local_session'));
   const installedApk = shell('pm', 'path', 'cn.neu.portal.desktop').trim().match(/^package:(\/data\/app\/[a-zA-Z0-9_./=+~-]+\/base\.apk)$/)?.[1];
   assert.ok(installedApk, 'installed package has a single base APK in the isolated emulator');
   const installedApkSha256 = shell('sha256sum', installedApk).trim().split(/\s+/)[0];
@@ -183,7 +210,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
     browser: browser.version(), interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies'],
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));

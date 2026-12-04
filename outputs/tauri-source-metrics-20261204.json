@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "e979ab426ea0a1ee708bcddcb59d7037903ad725",
+  "headAtMeasurement": "5d2f5f95d4470edbe64fc66d8ec283d653ecfa5a",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -534,8 +534,8 @@
     "ref": "working-tree",
     "repository": {
       "files": 136,
-      "rawLines": 34461,
-      "bytes": 1438983
+      "rawLines": 34699,
+      "bytes": 1448773
     },
     "flutterLib": {
       "files": 35,
@@ -544,8 +544,8 @@
     },
     "tauriClientWithNativeAndTools": {
       "files": 53,
-      "rawLines": 12933,
-      "bytes": 640512
+      "rawLines": 13171,
+      "bytes": 650302
     },
     "files": [
       {
@@ -982,9 +982,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/lib.rs",
-        "lines": 2168,
-        "bytes": 82278,
-        "sha256": "c5f5440d054eb59c036a9c734322f4b0423d9024b640f307a1137317e130a062"
+        "lines": 2188,
+        "bytes": 82972,
+        "sha256": "0382c5c0fcd5624793c10fad2f57f97c33cb30d0bb7b0ff3d313603408a98ef2"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/main.rs",
@@ -994,9 +994,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/mobile_session.rs",
-        "lines": 570,
-        "bytes": 18870,
-        "sha256": "9b31c22c9187ee7b7eda0e43d5e9e4128b08ec8eb6263431837451b7cfb03ceb"
+        "lines": 590,
+        "bytes": 19630,
+        "sha256": "05b2fc9e1b232fb95d31cb40d619bfc5286975e7734d53181a3b3b46729963fc"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/portal.rs",
@@ -1006,9 +1006,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/transport.rs",
-        "lines": 574,
-        "bytes": 20414,
-        "sha256": "08c83c90c97540add1d46ba6de974353e94434a7ebb08561c48ad6a6d7914319"
+        "lines": 745,
+        "bytes": 26913,
+        "sha256": "80146f8b8a180b131253026eb8968440e72984aed9d9e0626cfd31b6b127e944"
       },
       {
         "path": "prototypes/tauri/src/demo/data.ts",
@@ -1132,9 +1132,9 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-mobile.cjs",
-        "lines": 193,
-        "bytes": 12735,
-        "sha256": "840614d9d1d3c9af178937065d999d8831bff2c0847968eff557278c34d891d1"
+        "lines": 220,
+        "bytes": 14572,
+        "sha256": "0382cc4b783cc8629b2a67d0e227eee5857b045e3dcb9e014ac8209323c1bdee"
       },
       {
         "path": "prototypes/tauri/tools/smoke-native.cjs",
@@ -1366,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7149042050261258,
+  "repositoryReductionFraction": -0.7267479472505598,
   "halfRepositoryAchieved": false
 }

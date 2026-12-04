@@ -5,9 +5,9 @@
 ## 本机产物与结果
 
 - Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
-- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,655,168 bytes，SHA-256 `037B9419AD16D477071DE2B03E8D4D4F963CFCA870FD85E141F6A681F1F9A486`。安装后的`base.apk`哈希与该构建一致。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，402,076,264 bytes，SHA-256 `CED9684A3D0807AD7FE0E516665046F879063704FD4C2DBC64E0F56D086C9993`。安装后的`base.apk`哈希与该构建一致。
 - 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
-- Windows严格release回归现为50项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
+- Windows严格release回归现为51项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
 
 ## 原生 WebView 夹具
 
@@ -21,7 +21,7 @@
 
 修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
 
-同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,038 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时930 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
 
 ## 复现与证据
 
@@ -60,6 +60,12 @@ Flutter 的 `clearWebViewCookies` 清空应用 WebView 的整个 Cookie 存储�
 ## Rust传输与换票策略对齐
 
 接续检查复现旧请求层误拒教务HTTP、放行CAS任意TLS端口、换票重定向允许HTTP三例。现请求层复用导航白名单，换票检查完整URL，WebVPN编码前校验原始目标并保证已编码URL幂等。当前上文APK完整移动回归exit0、独立HTTPS成功；严格Windows50项通过。详细红/绿记录见`tauri-transport-policy-20261204.md`；真实校园换票、浏览器所选线路集成仍未完成。
+
+## 浏览器实际线路接入
+
+此前桌面/移动`open_service`直接打开传入地址，所选线路没有应用到业务WebView。现二者共用`prepare_service_destination`：在会话串行锁内准备目标，按direct/webvpn/auto选择线路，解开之前保存的标准Wengine URL，保持query/fragment；CAS与非校园学习平台保持直连。auto模式在有应用Cookie的非门户校园目标上复用30秒探测结果或重新探测；无应用会话时auto允许站点显示自身登录，显式WebVPN可打开网关登录。可用CAS需换票时通过受约束的换票流程，新票据在业务窗口打开前恢复；版本变化取消打开，不跨await持有同步写锁。离线smoke显式拒绝换票网络。
+
+Android实际页面夹具新增验证：选择WebVPN后打开`https://webvpn.neu.edu.cn/http/<cipher>/path?q=fixture#route`，再选择direct并传入同一网关URL，页面实际变为`http://jwxt.neu.edu.cn/path?q=fixture#route`。完整脚本与独立HTTPS通过；纯函数覆盖三种模式、auto门户例外、旧IP端口、非校园平台、无效编码拒绝，严格Windows51项通过。最终日志为`browser-route-final-build.log/.err`、`browser-route-mobile-smoke.log`和`browser-route-windows-tests.log`。这些不证明真实校园换票、全部网络变化、iOS业务或发行运行。
 
 ## 范围限制
 

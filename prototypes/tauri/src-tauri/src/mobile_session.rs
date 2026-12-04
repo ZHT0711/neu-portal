@@ -313,6 +313,7 @@ pub(crate) async fn service_cookies(
 #[tauri::command]
 pub(crate) async fn open_service(
     window: WebviewWindow<Wry>,
+    app: AppHandle,
     name: String,
     url: String,
     plugin: State<'_, NativeSessionPlugin>,
@@ -321,12 +322,31 @@ pub(crate) async fn open_service(
     if !crate::is_allowed_service_url(&url) {
         return Err("该地址不在已知校园服务或官方目录范围内".into());
     }
+    let revision = SESSION_REVISION.load(Ordering::SeqCst);
+    let _serial = crate::SESSION_OPERATIONS.lock().await;
+    let (destination, state) = crate::prepare_service_destination(&app, &url, revision).await?;
     crate::browser_data::cancel("service-native");
+    if !state.cookies.is_empty() {
+        restore_webview_cookies(&plugin, &window, &state.cookies).await?;
+    }
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("服务打开已取消".into());
+    }
     plugin
         .0
-        .run_mobile_plugin_async::<()>("openService", serde_json::json!({"name": name, "url": url}))
+        .run_mobile_plugin_async::<()>(
+            "openService",
+            serde_json::json!({"name": name, "url": destination.as_str()}),
+        )
         .await
         .map_err(|_| "无法打开校园服务页面".to_string())?;
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        let _ = plugin
+            .0
+            .run_mobile_plugin_async::<()>("closeService", ())
+            .await;
+        return Err("服务打开已取消".into());
+    }
     Ok("service-native".into())
 }
 

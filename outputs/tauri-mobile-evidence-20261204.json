@@ -6,7 +6,7 @@
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "037b9419ad16d477071de2b03e8d4d4f963cfca870fd85e141f6a681f1f9a486",
+    "installedApkSha256": "ced9684a3d0807ad7fe0e516665046f879063704fd4c2dbc64e0f56d086c9993",
     "browser": "133.0.6943.137",
     "interceptedRequests": [
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
@@ -21,7 +21,9 @@
       "https://www.icourse163.org/",
       "https://mooc1.chaoxing.com/",
       "https://www.icourse163.org/",
-      "https://www.icourse163.org/"
+      "https://www.icourse163.org/",
+      "https://webvpn.neu.edu.cn/http/62304135386136393339346365373340baf6bc2bc4cb43c8bc1d6f66c806db/path",
+      "http://jwxt.neu.edu.cn/path"
     ],
     "blockedOtherRequests": 0,
     "checks": [
@@ -37,20 +39,21 @@
       "system Back navigates before returning to app and preserving sync",
       "closed service rejected",
       "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP",
-      "logout clears uncaptured native webpage Cookies"
+      "logout clears uncaptured native webpage Cookies",
+      "native WebVPN selection and direct unwrapping preserve query and fragment"
     ]
   },
   "network": {
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 1038,
+    "elapsedMs": 930,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
   "strictAndroidCliBuildPassed": true,
   "instrumentationBuildExit": 0,
   "mobileSmokeScriptExit": 0,
-  "apkBytes": 401655168,
+  "apkBytes": 402076264,
   "androidPolicy": {
     "installedPolicyTestPassed": true,
     "test": "NetworkPolicyTest",
@@ -115,5 +118,24 @@
     "androidSmokeExit": 0,
     "realSchoolExchangeTested": false,
     "scope": "URL policy helpers and Android fixture/public HTTPS; does not prove real CAS/WebVPN exchange or browser route integration"
+  },
+  "browserRoute": {
+    "sharedDesktopMobileImplementation": true,
+    "androidActualDestinationsPassed": [
+      "WebVPN wrapping of campus HTTP",
+      "Direct unwrapping of previously wrapped campus URL",
+      "Query/fragment preservation"
+    ],
+    "unitTestCoverage": [
+      "direct/webvpn/auto",
+      "auto personal portal exception",
+      "legacy IP port roundtrip",
+      "CAS and external learning platforms remain direct",
+      "malformed encoded host rejection"
+    ],
+    "windowsStrictReleaseTests": 51,
+    "realSchoolExchangeTested": false,
+    "iosBusinessRuntimeTested": false,
+    "scope": "Android36 intercepted pages, shared route helpers, no school credentials or proof of all network transitions"
   }
 }

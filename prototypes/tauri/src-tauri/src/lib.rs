@@ -1260,6 +1260,24 @@ async fn capture_login_state(
     Ok(view)
 }
 
+async fn prepare_service_destination(
+    app: &AppHandle,
+    url: &str,
+    revision: u64,
+) -> Result<(Url, StoredState), String> {
+    let original = Url::parse(url).map_err(|_| "服务地址无效".to_string())?;
+    let mut state = read_state(app)?;
+    let previous = state.clone();
+    let destination = transport::prepare_browser_url(&mut state, &original).await?;
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("服务打开已取消".into());
+    }
+    if state != previous {
+        write_current_state(app, &state, revision)?;
+    }
+    Ok((destination, state))
+}
+
 #[cfg(not(mobile))]
 #[tauri::command]
 async fn open_service(
@@ -1272,7 +1290,9 @@ async fn open_service(
     if !is_allowed_service_url(&url) {
         return Err("该地址不在已知校园服务或官方目录范围内".into());
     }
-    let destination = Url::parse(&url).map_err(|_| "服务地址无效".to_string())?;
+    let revision = SESSION_REVISION.load(Ordering::SeqCst);
+    let _serial = SESSION_OPERATIONS.lock().await;
+    let (destination, service_state) = prepare_service_destination(&app, &url, revision).await?;
     let host = destination
         .host_str()
         .unwrap_or_default()
@@ -1282,7 +1302,6 @@ async fn open_service(
         NEXT_SERVICE_WINDOW.fetch_add(1, Ordering::Relaxed)
     );
     let label = window_label.clone();
-    let revision = SESSION_REVISION.load(Ordering::SeqCst);
     let blank = Url::parse("about:blank").map_err(|error| error.to_string())?;
     let action_app = app.clone();
     let action_label = window_label.clone();
@@ -1316,12 +1335,13 @@ async fn open_service(
         })
         .build()
         .map_err(|_| "无法打开服务窗口".to_string())?;
-    if cookie_domain_allowed(&host) {
-        let state = read_state(&app)?;
+    if cookie_domain_allowed(&host) && !service_state.cookies.is_empty() {
         let restore = service.clone();
-        tauri::async_runtime::spawn_blocking(move || restore_session_cookies(restore, state))
-            .await
-            .map_err(|_| "恢复服务会话失败")??;
+        tauri::async_runtime::spawn_blocking(move || {
+            restore_session_cookies(restore, service_state)
+        })
+        .await
+        .map_err(|_| "恢复服务会话失败")??;
     }
     if revision != SESSION_REVISION.load(Ordering::SeqCst) {
         let _ = service.close();
