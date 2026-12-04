@@ -38,10 +38,20 @@ pub async fn collect(
     if label == "main" {
         return Err("不能在应用主窗口采集业务数据".into());
     }
+    #[cfg(not(mobile))]
     let window = app.get_webview_window(label).ok_or("业务窗口已关闭")?;
+    #[cfg(not(mobile))]
     let url = window.url().map_err(|_| "无法读取业务窗口地址")?;
+    #[cfg(mobile)]
+    let (window, url) = {
+        if label != "service-native" {
+            return Err("服务窗口标识无效".into());
+        }
+        let url = crate::mobile_session::service_url(app).await?;
+        (main, url)
+    };
     let arguments = arguments(target, &url, &args)?;
-    let collection = Collection::start(window, url.as_str()).await?;
+    let collection = Collection::start(window, label, url.as_str()).await?;
     // Dropping this future cancels the token, including command/runtime shutdown.
     let result = tokio::time::timeout(std::time::Duration::from_secs(600), async {
         let report = match target {

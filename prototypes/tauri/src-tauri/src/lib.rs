@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_tls;
 mod auth;
 mod browser_data;
 #[cfg_attr(not(mobile), allow(dead_code))]
@@ -14,10 +16,9 @@ use mobile_session::{
 use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
+#[cfg(not(mobile))]
+use std::{fs, io::Write, path::PathBuf};
 use std::{
-    fs,
-    io::Write,
-    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Mutex,
@@ -32,9 +33,9 @@ use serde_json::{json, Value};
 #[cfg(not(mobile))]
 use tauri::{
     webview::{PageLoadEvent, WebviewWindowBuilder},
-    WebviewUrl,
+    Manager, WebviewUrl,
 };
-use tauri::{AppHandle, Manager, WebviewWindow, Wry};
+use tauri::{AppHandle, WebviewWindow, Wry};
 use url::Url;
 
 pub(crate) const CAS_LOGIN_URL: &str = "https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fpersonal.neu.edu.cn%2Fportal%2Fmanage%2Fcommon%2Fcas_login%2F1%3Fredirect%3Dhttps%253A%252F%252Fpersonal.neu.edu.cn%252Fportal";
@@ -483,6 +484,7 @@ fn is_allowed_service_url(raw: &str) -> bool {
         )
 }
 
+#[cfg(not(mobile))]
 fn session_path(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app
         .path()
@@ -491,10 +493,12 @@ fn session_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(base.join("session.dpapi"))
 }
 
+#[cfg(not(mobile))]
 fn app_data_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(session_path(app)?.with_file_name("app-data.dpapi"))
 }
 
+#[cfg(not(mobile))]
 fn read_app_data(app: &AppHandle) -> Result<Option<Value>, String> {
     let path = app_data_path(app)?;
     if !path.exists() {
@@ -512,6 +516,7 @@ fn read_app_data(app: &AppHandle) -> Result<Option<Value>, String> {
     decoded.map(Some)
 }
 
+#[cfg(not(mobile))]
 fn write_encrypted_file(path: &std::path::Path, plaintext: &[u8]) -> Result<(), String> {
     let encrypted = dpapi_protect(plaintext)?;
     let parent = path.parent().ok_or("无法确定本地数据目录")?;
@@ -646,7 +651,7 @@ fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     Ok(encrypted)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(mobile)))]
 fn dpapi_protect(_: &[u8]) -> Result<Vec<u8>, String> {
     Err("会话加密仅支持 Windows DPAPI；不会使用明文回退".into())
 }
@@ -695,7 +700,7 @@ fn dpapi_unprotect(encrypted: &[u8]) -> Result<Vec<u8>, String> {
     Ok(plaintext)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(mobile)))]
 fn dpapi_unprotect(_: &[u8]) -> Result<Vec<u8>, String> {
     Err("会话解密仅支持 Windows DPAPI".into())
 }
@@ -784,7 +789,7 @@ pub(crate) fn restore_session_cookies(
         .map_err(|_| "校园认证窗口响应超时".to_string())?
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(mobile)))]
 fn restore_session_cookies(_: WebviewWindow<Wry>, _: StoredState) -> Result<(), String> {
     Err("当前会话桥仅支持 Windows".into())
 }
@@ -1018,7 +1023,7 @@ fn read_cookies_from_login_window(window: WebviewWindow<Wry>) -> Result<Vec<Stor
         .map_err(|_| "校园认证窗口响应超时".to_string())?
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(mobile)))]
 fn read_cookies_from_login_window(_: WebviewWindow<Wry>) -> Result<Vec<StoredCookie>, String> {
     Err("当前 Cookie 桥仅支持 Windows".into())
 }

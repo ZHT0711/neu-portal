@@ -1,3 +1,6 @@
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -5,6 +8,23 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("rust")
+}
+
+abstract class RustlsAndroidVersion : ValueSource<String, RustlsAndroidVersion.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val lockFile: RegularFileProperty
+    }
+    override fun obtain(): String {
+        val lines = parameters.lockFile.get().asFile.readLines()
+        val index = lines.indexOfFirst { it.trim() == "name = \"rustls-platform-verifier-android\"" }
+        require(index >= 0) { "rustls-platform-verifier-android missing from Cargo.lock" }
+        return lines.drop(index + 1).first { it.trimStart().startsWith("version = ") }
+            .substringAfter('"').substringBefore('"')
+    }
+}
+
+val rustlsAndroidVersion = providers.of(RustlsAndroidVersion::class.java) {
+    parameters.lockFile.set(layout.projectDirectory.file("../../../Cargo.lock"))
 }
 
 val tauriProperties = Properties().apply {
@@ -68,6 +88,7 @@ rust {
 }
 
 dependencies {
+    implementation("org.rustls:rustls-platform-verifier:${rustlsAndroidVersion.get()}")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")

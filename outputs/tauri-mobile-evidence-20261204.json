@@ -1,0 +1,51 @@
+{
+  "realSchoolAccountUsed": false,
+  "native": {
+    "passed": true,
+    "syntheticOnly": true,
+    "serial": "emulator-5584",
+    "sdk": "36",
+    "installedApkSha256": "ea3bf8cb7d0bd78bf7312ae67b0135f9ba773d1084f13c61d19b322eb2345cc7",
+    "browser": "133.0.6943.137",
+    "interceptedRequests": [
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://www.icourse163.org/",
+      "https://mooc1.chaoxing.com/"
+    ],
+    "blockedOtherRequests": 0,
+    "checks": [
+      "embedded Android main WebView",
+      "native service WebView",
+      "remote IPC denied",
+      "arbitrary script command denied",
+      "actual native return preserves service document",
+      "fixed grade script and callbacks",
+      "cancellation rejects delayed result",
+      "same-URL replacement revokes request and destroys old WebView",
+      "system Back navigates before returning to app and preserving sync",
+      "closed service rejected",
+      "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP"
+    ]
+  },
+  "strictAndroidBuildExit": 0,
+  "strictWindowsRustTests": 45,
+  "apkBytes": 401727416,
+  "swiftParseOnly": true,
+  "date": "2026-12-04",
+  "network": {
+    "settled": true,
+    "success": true,
+    "array": true,
+    "elapsedMs": 1655,
+    "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
+  },
+  "domainTests": 28
+}

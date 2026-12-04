@@ -1,0 +1,34 @@
+# Android 原生采集与 TLS 验证
+
+日期：2026-12-04。工程：`prototypes/tauri`。本报告对应本次移动端采集/TLS工作树；提交SHA与云端结果另行追加。未使用真实校园账号。
+
+## 本机产物与结果
+
+- Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,727,416 bytes，SHA-256 `EA3BF8CB7D0BD78BF7312AE67B0135F9BA773D1084F13C61D19B322EB2345CC7`。安装后的`base.apk`哈希与该构建一致。
+- 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
+- Windows `cargo test --release --features tauri/custom-protocol`同样使用`-D warnings`，45项通过；domain 28项通过；Swift `-frontend -parse`通过。Swift解析只证明语法。
+
+## 原生 WebView 夹具
+
+运行`NEU_ANDROID_SERIAL=emulator-5584 node tools/smoke-mobile.cjs`。初始状态无学校会话，通过CDP截获教务/慕课/学习通页面，合成教务成绩响应，不使用真实学校数据。
+
+通过项：主WebView与原生服务WebView可用；远程页面不能调用应用IPC；主页面不能调用私有任意脚本接口；实际点击“返回智慧东大”后仍可执行Rust固定成绩采集脚本并收到93分夹具；取消延迟采集后拒绝旧结果；同URL替换拒绝旧请求并销毁旧WebView；系统Back先返回页面历史，再隐藏保留末页供同步；显式关闭后拒绝采集；慕课和学习通原生Cookie回调在缺少身份时于HTTP请求前拒绝。
+
+## Rust HTTPS 运行反例与修复
+
+初次单独调用公开`portal_hot_search`时，Logcat显示`rustls-platform-verifier ... Expect rustls-platform-verifier to be initialized`，tokio worker panic且IPC不返回。WebView夹具无法覆盖Rust网络客户端；APK编译成功也无法排除此错误。
+
+修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
+
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,655 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+
+## 复现与证据
+
+Linux/macOS Android环境可运行`ANDROID_HOME=... NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh`；Windows可直接安装上述APK、启动应用、将9247转发到应用`webview_devtools_remote_<pid>`，设置`NEU_ANDROID_SERIAL`后运行两个Node脚本。
+
+同目录`tauri-mobile-evidence-20261204.json`保存原生fixture和独立公开HTTPS结果。原始构建、运行日志位于`prototypes/tauri/outputs/`，没有学校账号/密码或Cookie明文。新增CI分别执行Android模拟器原生smoke、独立Rust HTTPS请求和macOS iOS simulator编译。
+
+## 范围限制
+
+这些结果不证明真实校园认证、持久化续期、所有浏览器控件/权限、新窗口、真实手机/iOS运行、发行签名安装升级，亦不证明全应用100倍、整库减半或所有隐式不变量已证明。

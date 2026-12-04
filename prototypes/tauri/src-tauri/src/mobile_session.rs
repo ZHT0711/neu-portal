@@ -258,6 +258,58 @@ async fn restore_webview_cookies(
 }
 
 #[cfg(mobile)]
+pub(crate) async fn service_url(app: &AppHandle) -> Result<url::Url, String> {
+    #[derive(Deserialize)]
+    struct ServiceInfo {
+        url: String,
+    }
+    let plugin = app.state::<NativeSessionPlugin>();
+    let info: ServiceInfo = plugin
+        .0
+        .run_mobile_plugin_async("serviceInfo", ())
+        .await
+        .map_err(|_| "业务窗口已关闭".to_string())?;
+    if !crate::is_allowed_service_url(&info.url) {
+        return Err("业务页面地址不受信任".into());
+    }
+    url::Url::parse(&info.url).map_err(|_| "业务页面地址无效".into())
+}
+
+// Private native bridge: no public Tauri command accepts caller-provided scripts.
+#[cfg(mobile)]
+pub(crate) async fn evaluate_service(app: &AppHandle, script: String) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Evaluation {
+        value: String,
+    }
+    let plugin = app.state::<NativeSessionPlugin>();
+    let result: Evaluation = plugin
+        .0
+        .run_mobile_plugin_async("evaluateService", serde_json::json!({"script": script}))
+        .await
+        .map_err(|_| "无法执行固定采集脚本，业务页面可能已关闭".to_string())?;
+    Ok(result.value)
+}
+
+#[cfg(mobile)]
+pub(crate) async fn service_cookies(
+    window: &WebviewWindow<Wry>,
+    urls: &[&str],
+) -> Result<Vec<StoredCookie>, String> {
+    let plugin = window.app_handle().state::<NativeSessionPlugin>();
+    let response: CookieResponse = plugin
+        .0
+        .run_mobile_plugin_with_webview_async(
+            window.as_ref(),
+            "readCookies",
+            ReadCookiesPayload { urls },
+        )
+        .await
+        .map_err(|_| "无法读取学习平台会话".to_string())?;
+    Ok(response.cookies)
+}
+
+#[cfg(mobile)]
 #[tauri::command]
 pub(crate) async fn open_service(
     window: WebviewWindow<Wry>,
@@ -269,6 +321,7 @@ pub(crate) async fn open_service(
     if !crate::is_allowed_service_url(&url) {
         return Err("该地址不在已知校园服务或官方目录范围内".into());
     }
+    crate::browser_data::cancel("service-native");
     plugin
         .0
         .run_mobile_plugin_async::<()>("openService", serde_json::json!({"name": name, "url": url}))
@@ -288,6 +341,7 @@ pub(crate) async fn close_service_window(
     if label != "service-native" {
         return Err("服务窗口标识无效".into());
     }
+    crate::browser_data::cancel(&label);
     plugin
         .0
         .run_mobile_plugin_async::<()>("closeService", ())

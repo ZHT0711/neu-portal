@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export NEU_ANDROID_SERIAL="${NEU_ANDROID_SERIAL:-emulator-5554}"
+export NEU_ADB="${NEU_ADB:-${ANDROID_HOME:?ANDROID_HOME must be set}/platform-tools/adb}"
+[[ "$NEU_ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]]
+mkdir -p outputs
+apk=src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+sha256sum "$apk" > outputs/mobile-apk.sha256
+"$NEU_ADB" -s "$NEU_ANDROID_SERIAL" install --no-streaming -r "$apk"
+"$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell input keyevent 82
+"$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am start -n cn.neu.portal.desktop/.MainActivity
+app_pid=''
+for attempt in {1..40}; do
+  app_pid=$("$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell pidof cn.neu.portal.desktop | tr -d '\r' || true)
+  if [[ "$app_pid" =~ ^[0-9]+$ ]]; then break; fi
+  sleep 0.5
+done
+[[ "$app_pid" =~ ^[0-9]+$ ]]
+"$NEU_ADB" -s "$NEU_ANDROID_SERIAL" forward tcp:9247 "localabstract:webview_devtools_remote_$app_pid"
+for attempt in {1..40}; do
+  if curl --silent --fail http://127.0.0.1:9247/json/version > outputs/mobile-webview-version.json; then break; fi
+  sleep 0.5
+done
+node tools/smoke-mobile.cjs | tee outputs/mobile-native-smoke.log
+# Separately exercise Rust's TLS client; WebView routes cannot cover it.
+node tools/smoke-mobile-network.cjs | tee outputs/mobile-network-smoke.log

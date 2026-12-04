@@ -39,15 +39,19 @@
 
 | ID | 不变量 | 证据或反例 | 状态 |
 |---|---|---|---|
-| I-17 | 远程业务页不能调用主窗口 IPC 采集命令 | Rust 采集入口要求 `trusted_local_main`，采集窗口 label 不能是 main；能力文件只授权 main；native smoke 验证未授权页面调用被拒 | 检查通过（桌面 smoke） |
+| I-17 | 远程业务页不能调用主窗口 IPC 采集命令 | Rust 采集入口要求 `trusted_local_main`，采集窗口 label 不能是 main；能力文件只授权 main；Windows native smoke 和 Android 36 原生业务 WebView 均验证远端无主窗口IPC；Android同时验证主页面不能直接调用私有原生脚本接口 | 检查通过（桌面/Android smoke） |
 | I-18 | 采集脚本来源固定，调用方不能提交任意脚本/URL/token | bridge 使用 `include_str!` 固定脚本；参数键有白名单；业务 URL 和 WebVPN 前缀有校验；Rust browser_data tests 覆盖脚本注入字段 | 检查通过 |
-| I-19 | 页面跳转、关闭或账号切换必须取消旧采集 | `Collection` token、AbortController、pagehide、per-label cancel、cancel_all、600 秒总超时；UI smoke 覆盖账号切换/退出时延迟结果 | 检查通过（模型/模拟） |
+| I-19 | 页面跳转、关闭或账号切换必须取消旧采集 | `Collection` token、AbortController、pagehide、per-label cancel、cancel_all、600秒超时；UI smoke覆盖换号/退出；Android原生WebView验证显式取消、同URL替换使延迟结果失效、关闭后拒绝采集 | 检查通过（所列模型/运行夹具；非所有交错证明） |
 | I-20 | 采集结果必须限制报告大小、课程数、任务数和 warnings 数量 | Rust `validate_report`：8 MiB、1000 courses、20000 assignments、1000 warnings；单元测试覆盖超限 | 检查通过 |
 | I-21 | 采集目标、平台与当前页面必须匹配 | `arguments` 和 `learning::accepts` 检查目标域及路径；MOOC/Chaoxing/grades/card/CG 分离；测试覆盖恶意域名 | 检查通过（夹具） |
 | I-22 | 同平台的增量学习报告只替换成功课程，失败或未刷新课程要保留旧结果 | `mergeLearningReport`、Rust learning merge、domain tests 覆盖空课程、重复任务、失败批次 | 检查通过（夹具） |
 | I-23 | CG 完成状态必须同时满足题目数和每题测试状态，不能以单个“完全正确”文本误判 | `cgProblemStatus`、`cgAssignmentProgress` 明确 expectedCount/loaded/needsWork；domain tests 覆盖部分正确、缺题、评测中 | 检查通过 |
 | I-24 | 卡务金额、月份、流水页数和重复页必须安全解析 | `card.ts` 与 Rust card bridge 校验金额、YYYY-MM、最多十页和重复页；domain tests 覆盖 mask/非法金额/闰月/重复页 | 检查通过（夹具） |
-| I-25 | Flutter 浏览器的后退/前进/刷新/桌面 UA/复制/外部打开/权限/新窗口等在迁移后仍可用 | Windows 隔离原生 smoke 对桌面工具栏后退、前进、刷新、复制（clipboard mock）、关闭做真实 WebView 操作，并验证远端页面 IPC 拒绝；系统浏览器启动路径及 allowlist parser 有代码/单元测试，但未实测系统默认浏览器启动；桌面 UA、权限、新窗口、HTTP/HTTPS 过渡和 Android/iOS 运行时行为仍未逐项验证 | 部分验证（桌面 smoke） |
+| I-25 | Flutter浏览器的后退/前进/刷新/UA/复制/外部打开/权限/新窗口等迁移后仍可用 | Windows隔离smoke验证工具栏后退/前进/刷新/复制/关闭；Android 36验证原生返回、系统Back及固定成绩采集。UA、系统外部浏览器、权限、新窗口、HTTP/HTTPS过渡和iOS运行仍未逐项验证 | 部分验证（桌面/Android所列操作） |
+| I-38 | 移动原生业务页返回应用后，固定采集器仍能访问刚认证的文档 | 旧实现反例：`service-native`不属于Tauri窗口注册表，统一采集入口直接报关闭；原生返回控件还会丢失WebView。现按平台获取业务URL、仅内部调用原生执行固定脚本；Android/iOS保留返回后的文档。Android 36实际点击返回、Rust固定成绩脚本、异步回调完整通过 | 反例已找到并修复；Android夹具验证；iOS运行未验证 |
+| I-39 | 替换/关闭原生服务页后，旧页面不能继续产生可接受报告，并应释放WebView资源 | Android显式销毁旧WebView、清理引用；原生回调检查对象身份；Rust每label取消/页面token检查。Android smoke在同URL替换时拒绝旧延迟报告，CDP确认旧目标关闭；系统Back先处理文档历史，再隐藏保留末页以便同步 | Android运行夹具检查；不等于所有平台生命周期形式化证明 |
+
+| I-40 | Android Rust HTTPS请求不能依赖未初始化的Java证书校验器，也不能绕过系统证书验证 | 运行反例：reqwest 0.13的默认rustls校验器缺少JVM初始化，`portal_hot_search`使tokio worker panic且IPC不返回。现native插件`load`先调用JNI初始化，Gradle从Cargo.lock选择配套Java组件，发行缩减保留JNI类。严格Android debug构建通过；同一APK公开门户HTTPS请求约1.66秒返回数组，native fixture smoke再次通过 | 反例已找到并修复；Android 36运行证据；发行安装运行仍待验证 |
 
 ## 4. 领域模型与 UI 状态
 
@@ -69,9 +73,9 @@
 ## 5. 已发现的明确反例/不可声称项
 
 1. **整体 100 倍性能没有成立。** 最新 12,062 项 Chromium 真 DOM 基准（1280×900）挂载 787.609 ms、54 项挂载、热搜 dispatch 中位数 0.4 ms、dispatch-to-two-RAF 中位数 27.2 ms/p95 36.7 ms；纯搜索 no-match 短查询索引约 0.9 μs 对完整扫描约 20.96 ms，但这是领域微基准，不能推出全应用 100 倍。与上一回合类似负载数据有波动，不构成稳定的 100× 证明。
-2. **代码库减少一半没有成立。** 当前 Flutter `lib` 约 13,600 行；Tauri `src + Rust src` 约 9,191 行，加入 assets/tools/tests 后更多。不能删除 Flutter 原客户端（迁移依据要求保留），也不能把删除测试/桥接脚本称为不破坏功能。
-3. **真实登录、校园网络、真实 Cookie、Android 设备和 iOS 构建/运行不能由当前夹具证明。** 当前环境没有 Android 设备/模拟器，iOS 不能在本机编译；因此“移动端 SSO 持久化始终有效”存在外部验证缺口。
-4. **浏览器迁移仍不完整。** Windows 隔离桌面原生 smoke 已实测服务工具栏后退/前进/刷新/复制/关闭，并验证 remote IPC 拒绝；系统浏览器打开已实现自定义原生动作及 allowlist parser，但没有实测系统默认浏览器启动。桌面 UA、权限、新窗口、HTTP 兼容与 HTTPS 认证保护组合，以及 Android/iOS 真实设备浏览器控件仍未验证。
+2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；暂存本次移动端采集后的工作树34,786行，Flutter `lib`为14,415行，Tauri含原生/工具13,258行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
+3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。iOS目前仅有Swift语法解析，云构建门禁结果另行记录；不能据此声称移动SSO持久化始终有效。
+4. **浏览器迁移仍不完整。** Windows隔离桌面smoke已验证导航/刷新/复制/关闭和remote IPC隔离；Android 36原生WebView验证返回后同步、系统返回键、同URL替换与关闭隔离。UA、权限、新窗口、系统外部浏览器、HTTP/HTTPS组合、真实手机/校园认证以及iOS运行仍未完整验证。Android构建的Gradle任务另发现硬编码旧项目CLI绝对路径，现改为当前仓库的Node依赖；构建通过不能代替上述运行验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。
 
 6. **身份/缓存保留的具体反例已修复，但证明有边界。** 相同票据配合不同 UID、提交账号相同但返回身份不同、前端换号响应省略 data、二次认证时未应用已退出状态，均有反例与回归；`tauri-account-cache-proof-20261204.md` 记录 12 个 SMT 命题和 2 个 SAT 反例。模型依赖门户身份可信、公开缓存确实公开等假设，不证明服务端身份、外部 WebView Cookie 归属或 Rust 编译语义。
@@ -89,8 +93,8 @@ cd E:/NEUPortal
 cargo test --release --features tauri/custom-protocol --manifest-path prototypes/tauri/src-tauri/Cargo.toml
 ```
 
-最近复测：前端 build 通过；domain 28/28；Rust release 45/45 且 `RUSTFLAGS=-D warnings` 通过；UI smoke 覆盖目录索引、全部返回数据卡、缺 data 的换号、二次认证清理/短信完成与缓存失败提示；12 个账号缓存 SMT 命题的否定为 UNSAT、2 个旧行为反例为 SAT。最新 12,062 项真 DOM perf 指标见第 5 节；Windows 隔离 debug EXE SHA-256 `E483BEA316FFD9E2F1F35AAFFA4F830465702A4423D30B274159CCBFCDC573DB`，该版本原生 smoke 和 synthetic DPAPI 两进程恢复 smoke 均通过，`offlineNetworkBlocked: true`；正常用户会话哈希前后相同。Android arm64 debug APK 已覆盖本次统一身份/缓存及二次认证 UI 修复，395,716,938 bytes，SHA-256 `546DE709FE1BB913EB60ADD0D691F49657F23718A5E008E60FB676DB58B848A8`；无设备/模拟器，iOS 无构建/运行证据。所有门禁仅证明所列范围，整体 100×、半库缩减、真实账号与平台全迁移仍未证明。
+最近复测：前端 build 通过；domain 28/28；Rust release 45/45 且 `RUSTFLAGS=-D warnings` 通过；UI smoke 覆盖目录索引、全部返回数据卡、缺 data 的换号、二次认证清理/短信完成与缓存失败提示；12 个账号缓存 SMT 命题的否定为 UNSAT、2 个旧行为反例为 SAT。最新 12,062 项真 DOM perf 指标见第 5 节；Windows 隔离 debug EXE SHA-256 `E483BEA316FFD9E2F1F35AAFFA4F830465702A4423D30B274159CCBFCDC573DB`，该版本原生 smoke 和 synthetic DPAPI 两进程恢复 smoke 均通过，`offlineNetworkBlocked: true`；正常用户会话哈希前后相同。Android移动采集本轮证据与当前APK哈希单独记录在`tauri-mobile-webview-20261204.md`；已具备Android 36模拟器原生WebView运行证据，iOS语法解析不等于编译或运行。所有门禁仅证明所列范围，整体100×、半库缩减、真实账号与平台全迁移仍未证明。
 
 ## 7. 结论
 
-在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25 部分验证，远端校园协议、真实设备、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对有界 Cookie fork 状态合并的归纳不变量；I-03/I-10/I-37 的身份/键过滤抽象模型有 SMT 证明，Rust/UI 对应关系由回归与审阅检查，未机械证明。二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。
+在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25部分验证，I-38/I-39/I-40有Android运行夹具或公开HTTPS请求的反例/修复证据，远端校园协议、真实手机、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对有界 Cookie fork 状态合并的归纳不变量；I-03/I-10/I-37 的身份/键过滤抽象模型有 SMT 证明，Rust/UI 对应关系由回归与审阅检查，未机械证明。二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。

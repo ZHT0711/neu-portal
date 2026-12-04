@@ -1,3 +1,9 @@
+# JNI calls from Rust are invisible to the shrinker.
+-keep,includedescriptorclasses class org.rustls.platformverifier.** { *; }
+-keepclasseswithmembernames,includedescriptorclasses class cn.neu.portal.desktop.SessionCookiesPlugin {
+    native <methods>;
+}
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

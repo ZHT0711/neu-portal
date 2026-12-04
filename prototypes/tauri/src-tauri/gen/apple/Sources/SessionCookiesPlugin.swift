@@ -156,13 +156,15 @@ private final class SessionLoginController: UIViewController {
       let title = args["name"] as? String ?? "校园服务"
       DispatchQueue.main.async {
         guard let presenter = invoke.presentingViewController() else { invoke.reject("服务窗口已关闭"); return }
+        self.serviceWebView?.stopLoading()
         self.serviceController?.dismiss(animated: false)
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = self
         let close = UIButton(type: .system)
         let controller = SessionLoginController(webView: webView, close: close)
         controller.modalPresentationStyle = .fullScreen
-        controller.onClose = { self.serviceWebView = nil; self.serviceController = nil }
+        // Keep the authenticated document available after returning to the app
+        // for fixed-script sync. Replacement/closeService releases the view.
         close.setTitle("返回智慧东大 · \(title)", for: .normal)
         self.serviceWebView = webView; self.serviceController = controller
         presenter.present(controller, animated: true) { webView.load(URLRequest(url: url)); invoke.resolve() }
@@ -170,8 +172,44 @@ private final class SessionLoginController: UIViewController {
     } catch { invoke.reject("无法打开校园服务页面") }
   }
 
+  @objc public func serviceInfo(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      guard let url = self.serviceWebView?.url, Self.isAllowedServiceURL(url) else {
+        invoke.reject("业务窗口已关闭或地址不受信任"); return
+      }
+      invoke.resolve(["url": url.absoluteString] as [String: Any?])
+    }
+  }
+
+  @objc public func evaluateService(_ invoke: Invoke) {
+    do {
+      let args = try invoke.getArgs()
+      guard let script = args["script"] as? String,
+            !script.isEmpty, script.utf8.count <= 17 * 1024 * 1024 else {
+        invoke.reject("固定采集脚本尺寸异常"); return
+      }
+      DispatchQueue.main.async {
+        guard let view = self.serviceWebView, let url = view.url,
+              Self.isAllowedServiceURL(url) else {
+          invoke.reject("业务窗口已关闭或地址不受信任"); return
+        }
+        view.evaluateJavaScript(script) { value, error in
+          guard self.serviceWebView === view, error == nil else {
+            invoke.reject("业务窗口已替换或采集脚本执行失败"); return
+          }
+          guard let data = try? JSONSerialization.data(withJSONObject: value ?? NSNull(), options: [.fragmentsAllowed]),
+                data.count <= 8 * 1024 * 1024 + 4096,
+                let raw = String(data: data, encoding: .utf8) else {
+            invoke.reject("网页返回格式异常或超过同步上限"); return
+          }
+          invoke.resolve(["value": raw] as [String: Any?])
+        }
+      }
+    } catch { invoke.reject("无法执行固定采集脚本") }
+  }
+
   @objc public func closeService(_ invoke: Invoke) {
-    DispatchQueue.main.async { self.serviceController?.dismiss(animated: true); self.serviceController = nil; self.serviceWebView = nil; invoke.resolve() }
+    DispatchQueue.main.async { self.serviceWebView?.stopLoading(); self.serviceController?.dismiss(animated: true); self.serviceController = nil; self.serviceWebView = nil; invoke.resolve() }
   }
 
   @objc public func readCookies(_ invoke: Invoke) {

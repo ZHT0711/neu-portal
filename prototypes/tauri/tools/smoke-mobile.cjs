@@ -1,0 +1,152 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { chromium } = require('playwright');
+
+const serial = process.env.NEU_ANDROID_SERIAL;
+assert.match(serial || '', /^emulator-\d+$/, 'mobile smoke requires an explicitly selected isolated emulator');
+const adb = process.env.NEU_ADB || 'D:/android-sdk/platform-tools/adb.exe';
+const output = path.resolve(__dirname, '../outputs');
+fs.mkdirSync(output, { recursive: true });
+const shell = (...args) => execFileSync(adb, ['-s', serial, 'shell', ...args], { encoding: 'utf8', timeout: 20_000 });
+let browser;
+const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 seconds'); process.exit(1); }, 100_000);
+
+(async () => {
+  browser = await chromium.connectOverCDP(process.env.NEU_ANDROID_CDP || 'http://127.0.0.1:9247', { timeout: 10_000, noDefaults: true });
+  const pages = () => browser.contexts().flatMap(c => c.pages());
+  const main = pages().find(p => /https?:\/\/(tauri\.localhost|localhost)\/?/.test(p.url()));
+  assert.ok(main, 'embedded main WebView is available');
+  await main.waitForFunction(() => !!window.__TAURI_INTERNALS__);
+  const initial = await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('load_local_state'));
+  assert.equal(initial.hasSession, false, 'isolated emulator has no real school session');
+  let blocked = 0, calendarSeen = 0, releaseCalendar, holdCalendar = false;
+  const requests = [];
+  for (const context of browser.contexts()) {
+    await context.route(/^https?:\/\/(?!tauri\.localhost|localhost)/, async route => {
+      const url = new URL(route.request().url());
+      requests.push(url.origin + url.pathname);
+      if (!['jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com'].includes(url.host)) { blocked++; await route.abort(); return; }
+      if (url.pathname.endsWith('schoolCalendars.do')) {
+        calendarSeen++;
+        if (holdCalendar) await new Promise(resolve => { releaseCalendar = resolve; });
+        await route.fulfill({ json: { success: true, datas: [{ itemCode: 'fixture-term', itemName: '离线学期', selected: 'true' }] } }).catch(() => {});
+      } else if (url.pathname.endsWith('scores.do')) {
+        await route.fulfill({ json: { success: true, data: [{ courseName: '离线课程', score: 93, credit: 2 }] } });
+      } else {
+        await route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline mobile fixture</title><p>Fixture only; no school authentication.</p>' });
+      }
+    });
+  }
+  const label = await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', {
+    name: '离线采集验证', url: 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html',
+  }));
+  assert.equal(label, 'service-native');
+  let service;
+  for (let i = 0; i < 60; i++) {
+    service = pages().find(p => p.url().startsWith('https://jwxt.neu.edu.cn/'));
+    if (service) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(service, 'native service WebView is separately inspectable');
+  await service.waitForLoadState('domcontentloaded');
+  const denied = await service.evaluate(async () => {
+    if (!window.__TAURI_INTERNALS__) return true;
+    try { await window.__TAURI_INTERNALS__.invoke('load_local_state'); return false; } catch { return true; }
+  });
+  assert.ok(denied, 'remote service has no app IPC');
+  const arbitraryScriptDenied = await main.evaluate(async () => {
+    try { await window.__TAURI_INTERNALS__.invoke('plugin:session_cookie_bridge|evaluateService', { script: 'true' }); return false; } catch { return true; }
+  });
+  assert.ok(arbitraryScriptDenied, 'private native evaluation is not a public script command');
+
+  // Return through the actual Android native control. The authenticated document
+  // must survive while the user starts fixed-script sync from the app.
+  shell('uiautomator', 'dump', '/sdcard/neu-mobile-smoke.xml');
+  const xmlFile = path.join(output, 'mobile-native-controls.xml');
+  execFileSync(adb, ['-s', serial, 'pull', '/sdcard/neu-mobile-smoke.xml', xmlFile], { stdio: 'ignore', timeout: 10_000 });
+  const xml = fs.readFileSync(xmlFile, 'utf8');
+  const node = xml.match(/<node\b[^>]*text="返回智慧东大[^>]*>/)?.[0];
+  assert.ok(node, 'native return control exists');
+  const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  assert.ok(bounds);
+  shell('input', 'tap', String(Math.floor((+bounds[1] + +bounds[3]) / 2)), String(Math.floor((+bounds[2] + +bounds[4]) / 2)));
+  const report = await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }), label);
+  assert.equal(report.semesters[0].code, 'fixture-term');
+  assert.equal(report.semesters[0].response.data[0].score, 93);
+  assert.ok(calendarSeen > 0);
+
+  // A cancelled collection cannot finish after a delayed page response arrives.
+  holdCalendar = true;
+  const before = calendarSeen;
+  const pending = main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }).then(() => 'accepted', error => String(error)), label);
+  for (let i = 0; i < 60 && calendarSeen === before; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(calendarSeen > before, 'delayed collection started');
+  await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('cancel_browser_data', { label }), label);
+  releaseCalendar?.();
+  const cancelled = await pending;
+  assert.match(cancelled, /取消|切换/);
+
+  // Replacing the service must revoke an old request even at the same URL.
+  releaseCalendar = undefined;
+  const beforeReplacement = calendarSeen;
+  const replaced = main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }).then(() => 'accepted', error => String(error)), label);
+  for (let i = 0; i < 60 && calendarSeen === beforeReplacement; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(calendarSeen > beforeReplacement);
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', {
+    name: '替换页面验证', url: 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html',
+  }));
+  releaseCalendar?.();
+  assert.match(await replaced, /取消|切换|关闭|替换/);
+  holdCalendar = false;
+  let replacement;
+  for (let i = 0; i < 60; i++) {
+    replacement = pages().find(p => p !== service && p.url().startsWith('https://jwxt.neu.edu.cn/'));
+    if (replacement && service.isClosed()) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(service.isClosed(), 'replacement destroys the previous native WebView');
+  assert.ok(replacement);
+  await replacement.waitForLoadState('domcontentloaded');
+  await replacement.evaluate(() => { location.hash = 'history-step'; });
+  shell('input', 'keyevent', '4');
+  await replacement.waitForURL(url => !url.hash);
+  shell('input', 'keyevent', '4');
+  await replacement.waitForFunction(() => document.visibilityState === 'hidden');
+  const afterBack = await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }), label);
+  assert.equal(afterBack.semesters[0].code, 'fixture-term', 'system Back retains the final service document for sync');
+
+  await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
+  const closed = await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }).then(() => false, () => true), label);
+  assert.ok(closed, 'closed native service is rejected');
+  for (const [target, url] of [['mooc', 'https://www.icourse163.org/'], ['chaoxing', 'https://mooc1.chaoxing.com/']]) {
+    await main.evaluate(({ url, target }) => window.__TAURI_INTERNALS__.invoke('open_service', { name: target, url }), { url, target });
+    let platform;
+    for (let i = 0; i < 60; i++) {
+      platform = pages().find(p => p.url().startsWith(url));
+      if (platform) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(platform);
+    await platform.waitForLoadState('domcontentloaded');
+    const loginRequired = await main.evaluate(({ label, target }) => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target, args: {} }).then(() => 'accepted', error => String(error)), { label, target });
+    assert.match(loginRequired, /请先在平台网页完成登录后同步/, `${target} native cookie callback works and rejects absent identity before network I/O`);
+    await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
+  }
+  const installedApk = shell('pm', 'path', 'cn.neu.portal.desktop').trim().match(/^package:(\/data\/app\/[a-zA-Z0-9_./=+~-]+\/base\.apk)$/)?.[1];
+  assert.ok(installedApk, 'installed package has a single base APK in the isolated emulator');
+  const installedApkSha256 = shell('sha256sum', installedApk).trim().split(/\s+/)[0];
+  assert.match(installedApkSha256, /^[a-f0-9]{64}$/);
+  const result = {
+    passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
+    installedApkSha256,
+    browser: browser.version(), interceptedRequests: requests, blockedOtherRequests: blocked,
+    checks: ['embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP'],
+  };
+  fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
+  console.log(JSON.stringify(result));
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  clearTimeout(watchdog);
+  if (browser) await browser.close().catch(() => {});
+});

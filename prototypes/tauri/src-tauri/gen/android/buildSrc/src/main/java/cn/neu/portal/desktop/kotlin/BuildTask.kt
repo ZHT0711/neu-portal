@@ -23,42 +23,17 @@ abstract class BuildTask : DefaultTask() {
 
     @TaskAction
     fun assemble() {
-        val executable = """C:\Program Files\nodejs\node""";
-        try {
-            runTauriCli(executable)
-        } catch (e: Exception) {
-            if (Os.isFamily(Os.FAMILY_WINDOWS)) {
-                // Try different Windows-specific extensions
-                val fallbacks = listOf(
-                    "$executable.exe",
-                    "$executable.cmd",
-                    "$executable.bat",
-                )
-
-                var lastException: Exception = e
-                for (fallback in fallbacks) {
-                    try {
-                        runTauriCli(fallback)
-                        return
-                    } catch (fallbackException: Exception) {
-                        lastException = fallbackException
-                    }
-                }
-                throw lastException
-            } else {
-                throw e;
-            }
-        }
-    }
-
-    fun runTauriCli(executable: String) {
+        val executable = System.getenv("NODE_BINARY")
+            ?: if (Os.isFamily(Os.FAMILY_WINDOWS)) "node.exe" else "node"
         val rootDirRel = rootDirRel ?: throw GradleException("rootDirRel cannot be null")
         val target = target ?: throw GradleException("target cannot be null")
         val release = release ?: throw GradleException("release cannot be null")
-        val args = listOf("..\\..\\..\\..\\..\\NEUPortal-tauri\\node_modules\\.bin/../@tauri-apps/cli/tauri.js", "android", "android-studio-script");
+        val root = File(projectDir ?: throw GradleException("projectDir cannot be null"), rootDirRel)
+        val cli = File(root, "../node_modules/@tauri-apps/cli/tauri.js").canonicalPath
+        val args = listOf(cli, "android", "android-studio-script")
 
         execOperations.exec {
-            workingDir(File(projectDir, rootDirRel))
+            workingDir(root)
             executable(executable)
             args(args)
             if (logger.isEnabled(LogLevel.DEBUG)) {

@@ -31,6 +31,96 @@ jobs:
       - name: Prove identity and cache-filter model
         run: python prototypes/tauri/tools/prove-account-cache.py
 
+  android-webview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/tauri/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: x86_64-linux-android
+          cache: true
+      - name: Install Android toolchain
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Install frontend dependencies
+        working-directory: prototypes/tauri
+        run: npm ci
+      - name: Build embedded Android app
+        working-directory: prototypes/tauri
+        run: npm run tauri -- android build --debug --target x86_64 --apk
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Native WebView regressions with intercepted fixtures
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-port: 5554
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics
+          working-directory: prototypes/tauri
+          script: bash tools/run-mobile-smoke.sh
+      - name: Upload Android evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-native-webview-evidence
+          path: |
+            prototypes/tauri/outputs/mobile-native-smoke.*
+            prototypes/tauri/outputs/mobile-network-smoke.*
+            prototypes/tauri/outputs/mobile-native-controls.xml
+            prototypes/tauri/outputs/mobile-apk.sha256
+            prototypes/tauri/outputs/mobile-webview-version.json
+
+  ios-simulator-build:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/tauri/package-lock.json
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          cache: true
+      - name: Prepare simulator target
+        run: |
+          if [[ "$(uname -m)" == arm64 ]]; then
+            echo NEU_IOS_TARGET=aarch64-sim >> "$GITHUB_ENV"
+            rustup target add aarch64-apple-ios-sim
+          else
+            echo NEU_IOS_TARGET=x86_64 >> "$GITHUB_ENV"
+            rustup target add x86_64-apple-ios
+          fi
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+      - name: Install frontend dependencies
+        working-directory: prototypes/tauri
+        run: npm ci
+      - name: Generate iOS project around custom native bridge
+        working-directory: prototypes/tauri
+        run: npm run tauri -- ios init --ci --skip-targets-install
+      - name: Compile Rust and Swift for iOS simulator
+        working-directory: prototypes/tauri
+        run: npm run tauri -- ios build --ci --debug --target "$NEU_IOS_TARGET"
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 30

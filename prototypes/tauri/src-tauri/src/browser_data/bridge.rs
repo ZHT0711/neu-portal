@@ -8,11 +8,12 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+#[cfg(mobile)]
+use tauri::Manager;
 use tauri::WebviewWindow;
-use tokio::{
-    sync::oneshot,
-    time::{sleep, timeout, Instant},
-};
+#[cfg(not(mobile))]
+use tokio::sync::oneshot;
+use tokio::time::{sleep, timeout, Instant};
 
 const SLOT: &str = "__neuBrowserDataCollection";
 const EVAL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -41,17 +42,22 @@ pub fn cancel_all() {
 
 pub(super) struct Collection {
     pub window: WebviewWindow,
+    label: String,
     token: String,
     stopped: Arc<AtomicBool>,
     sequence: AtomicU64,
 }
 impl Collection {
-    pub async fn start(window: WebviewWindow, expected_href: &str) -> Result<Self, String> {
+    pub async fn start(
+        window: WebviewWindow,
+        label: &str,
+        expected_href: &str,
+    ) -> Result<Self, String> {
         let expected_href = json!(expected_href);
         let stopped = Arc::new(AtomicBool::new(false));
         {
             let mut runs = runs().lock().map_err(|_| "同步锁不可用")?;
-            if let Some(old) = runs.insert(window.label().into(), stopped.clone()) {
+            if let Some(old) = runs.insert(label.into(), stopped.clone()) {
                 old.store(true, Ordering::SeqCst);
             }
         }
@@ -65,6 +71,7 @@ impl Collection {
         );
         let this = Self {
             window,
+            label: label.into(),
             token,
             stopped,
             sequence: AtomicU64::new(0),
@@ -91,22 +98,32 @@ impl Collection {
     }
     async fn eval(&self, script: String) -> Result<Value, String> {
         self.live()?;
-        let (tx, rx) = oneshot::channel();
-        // Tauri's callback is Fn, though each evaluation answers exactly once.
-        let sender = Mutex::new(Some(tx));
-        self.window
-            .eval_with_callback(script, move |raw| {
-                if let Ok(mut slot) = sender.lock() {
-                    if let Some(tx) = slot.take() {
-                        let _ = tx.send(raw);
+        #[cfg(not(mobile))]
+        let raw = {
+            let (tx, rx) = oneshot::channel();
+            // Tauri's callback is Fn, though each evaluation answers exactly once.
+            let sender = Mutex::new(Some(tx));
+            self.window
+                .eval_with_callback(script, move |raw| {
+                    if let Ok(mut slot) = sender.lock() {
+                        if let Some(tx) = slot.take() {
+                            let _ = tx.send(raw);
+                        }
                     }
-                }
-            })
-            .map_err(|_| "无法执行固定采集脚本")?;
-        let raw = timeout(EVAL_TIMEOUT, rx)
-            .await
-            .map_err(|_| "业务窗口响应超时")?
-            .map_err(|_| "业务窗口已关闭")?;
+                })
+                .map_err(|_| "无法执行固定采集脚本")?;
+            timeout(EVAL_TIMEOUT, rx)
+                .await
+                .map_err(|_| "业务窗口响应超时")?
+                .map_err(|_| "业务窗口已关闭")?
+        };
+        #[cfg(mobile)]
+        let raw = timeout(
+            EVAL_TIMEOUT,
+            crate::mobile_session::evaluate_service(self.window.app_handle(), script),
+        )
+        .await
+        .map_err(|_| "业务窗口响应超时")??;
         self.live()?;
         if raw.len() > super::MAX_REPORT_BYTES + 4096 {
             return Err("网页返回数据超过同步上限".into());
@@ -222,13 +239,22 @@ impl Drop for Collection {
         self.stopped.store(true, Ordering::SeqCst);
         if let Ok(mut runs) = runs().lock() {
             if runs
-                .get(self.window.label())
+                .get(&self.label)
                 .is_some_and(|flag| Arc::ptr_eq(flag, &self.stopped))
             {
-                runs.remove(self.window.label());
+                runs.remove(&self.label);
             }
         }
-        let _ = self.window.eval(format!("(() => {{const s=window.{SLOT}; if(s?.token === {}) {{s.controller.abort(); delete window.{SLOT};}}}})()", json!(self.token)));
+        let script = format!("(() => {{const s=window.{SLOT}; if(s?.token === {}) {{s.controller.abort(); delete window.{SLOT};}}}})()", json!(self.token));
+        #[cfg(not(mobile))]
+        let _ = self.window.eval(script);
+        #[cfg(mobile)]
+        {
+            let app = self.window.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::mobile_session::evaluate_service(&app, script).await;
+            });
+        }
     }
 }
 

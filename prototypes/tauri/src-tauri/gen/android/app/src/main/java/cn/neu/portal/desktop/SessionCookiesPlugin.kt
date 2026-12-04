@@ -55,7 +55,10 @@ class SessionCookiesPlugin(
   private var serviceDialog: Dialog? = null
   private var serviceWebView: WebView? = null
 
+  private external fun initializeTls(context: android.content.Context)
+
   override fun load(webView: WebView) {
+    initializeTls(activity.applicationContext)
     restorePersistedCookies()
   }
 
@@ -152,12 +155,24 @@ class SessionCookiesPlugin(
           addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52))
           addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        val dialog = Dialog(activity).apply {
+        val dialog = object : Dialog(activity) {
+          @Suppress("DEPRECATION")
+          override fun onBackPressed() {
+            if (webView.canGoBack()) webView.goBack() else hide()
+          }
+        }.apply {
           setContentView(layout)
           window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-          setOnDismissListener { if (serviceWebView === webView) serviceWebView = null }
+          setOnDismissListener {
+            if (serviceWebView === webView) { serviceWebView = null; serviceDialog = null }
+            layout.removeView(webView)
+            webView.stopLoading()
+            webView.destroy()
+          }
         }
-        close.setOnClickListener { dialog.dismiss() }
+        // Retain the authenticated document while the user returns to the app
+        // to request its fixed-script sync; closeService/replacement releases it.
+        close.setOnClickListener { dialog.hide() }
         back.setOnClickListener { if (webView.canGoBack()) webView.goBack() }
         forward.setOnClickListener { if (webView.canGoForward()) webView.goForward() }
         reload.setOnClickListener { webView.reload() }
@@ -170,8 +185,43 @@ class SessionCookiesPlugin(
         }
         serviceWebView = webView; serviceDialog = dialog
         dialog.show(); dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          dialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+            if (webView.canGoBack()) webView.goBack() else dialog.hide()
+          }
+        }
         webView.loadUrl(url); invoke.resolve()
       } catch (_: Exception) { invoke.reject("无法打开校园服务页面") }
+    }
+  }
+
+  @Command
+  fun serviceInfo(invoke: Invoke) {
+    ui.post {
+      val url = serviceWebView?.url
+      if (url == null || !isAllowedServiceUrl(url)) invoke.reject("业务窗口已关闭或地址不受信任")
+      else invoke.resolveObject(mapOf("url" to url))
+    }
+  }
+
+  @Command
+  fun evaluateService(invoke: Invoke) {
+    val script = invoke.getArgs().optString("script")
+    if (script.isEmpty() || script.length > 17 * 1024 * 1024) {
+      invoke.reject("固定采集脚本尺寸异常"); return
+    }
+    ui.post {
+      val view = serviceWebView
+      if (view == null || !isAllowedServiceUrl(view.url ?: "")) {
+        invoke.reject("业务窗口已关闭或地址不受信任"); return@post
+      }
+      try {
+        view.evaluateJavascript(script) { raw ->
+          if (serviceWebView !== view) invoke.reject("业务窗口已替换")
+          else if (raw.length > 8 * 1024 * 1024 + 4096) invoke.reject("网页返回数据超过同步上限")
+          else invoke.resolveObject(mapOf("value" to raw))
+        }
+      } catch (_: Exception) { invoke.reject("无法执行固定采集脚本") }
     }
   }
 

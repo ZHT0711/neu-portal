@@ -128,7 +128,42 @@ pub(super) async fn capture(
         .map_err(|_| "平台 Cookie 回调已关闭".to_string())?
 }
 
-#[cfg(not(windows))]
+#[cfg(mobile)]
+pub(super) async fn capture(
+    window: WebviewWindow,
+    target: &'static str,
+) -> Result<Vec<StoredCookie>, String> {
+    let urls: &[&str] = match target {
+        "mooc" => &["https://www.icourse163.org/"],
+        "chaoxing" => &[
+            "https://mooc1-api.chaoxing.com/",
+            "https://mooc1.chaoxing.com/",
+            "https://i.chaoxing.com/",
+            "https://passport2.chaoxing.com/",
+        ],
+        _ => return Err("不支持的学习平台".into()),
+    };
+    let cookies = crate::mobile_session::service_cookies(&window, urls).await?;
+    Ok(cookies
+        .into_iter()
+        .filter(|cookie| {
+            let domain = cookie
+                .domain
+                .as_deref()
+                .unwrap_or(&cookie.host_scope)
+                .trim_start_matches('.')
+                .to_ascii_lowercase();
+            domain_allowed(target, &domain)
+                && crate::cookie_is_current(cookie)
+                && !cookie.name.is_empty()
+                && !cookie.value.is_empty()
+                && cookie.value.len() <= 16_384
+                && cookie.path.starts_with('/')
+        })
+        .collect())
+}
+
+#[cfg(all(not(windows), not(mobile)))]
 pub(super) async fn capture(
     _window: WebviewWindow,
     _target: &'static str,
