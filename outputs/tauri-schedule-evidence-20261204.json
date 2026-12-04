@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-04",
+  "baseCommit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+  "ciForScheduleChanges": null,
+  "scope": "Built TypeScript frontend in Chrome, anonymous localStorage and mocked native IPC; no authenticated school timetable or native mobile business workflow assertions",
+  "localBuildExit": 0,
+  "domainTests": 28,
+  "lspErrors": 0,
+  "ui": {
+    "passed": true,
+    "services": 62,
+    "browser": "158.0.8127.91",
+    "checks": [
+      "home",
+      "merged campus/local service directory and missing topic links",
+      "incremental indexed search keeps catalog DOM stable",
+      "empty results and official smart search action",
+      "IME composition",
+      "Ctrl K",
+      "category filter",
+      "service query survives page navigation",
+      "schedule navigation issues a single week request",
+      "complete demo application catalog",
+      "demo hot-search chips",
+      "planner add/delete persistence",
+      "anonymous first and last planner event, reload persistence and cross-week selection",
+      "date jump requests selected week once and rejects late prior-week response",
+      "home requests and shows today while preserving future schedule selection",
+      "narrow planner viewport",
+      "grades page",
+      "card page",
+      "learning page",
+      "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+      "cached dashboard field and week stale-state labeling",
+      "settings theme and accessibility preferences",
+      "mobile system dynamic accent",
+      "mobile layout",
+      "no external requests or page exceptions"
+    ]
+  },
+  "redCases": [
+    {
+      "log": "prototypes/tauri/outputs/schedule-planner-red.err",
+      "exit": 1,
+      "assertion": "an anonymous user can add the first local event without a campus session",
+      "actual": 0,
+      "expected": 1
+    },
+    {
+      "log": "prototypes/tauri/outputs/home-selected-week-red.err",
+      "exit": 1,
+      "assertion": "home requests the real current week after browsing a future schedule week",
+      "actual": "2027-02-07",
+      "expected": "2026-11-29"
+    }
+  ],
+  "greenLog": "prototypes/tauri/outputs/schedule-planner-green.log",
+  "greenExit": 0,
+  "remaining": [
+    "School timetable authenticated runtime",
+    "Period-based grid parity and current-time marker",
+    "Official calendar synchronization entry and business validation"
+  ],
+  "fullMigrationAchieved": false,
+  "wholeApplication100xProven": false,
+  "halfRepositoryAchieved": false,
+  "allImplicitInvariantsProven": false
+}

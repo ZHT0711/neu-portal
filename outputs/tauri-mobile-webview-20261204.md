@@ -83,11 +83,11 @@ Android36完整回归实际点击菜单：navigator.userAgent与后续导航请�
 
 现桌面认证URL要求HTTPS/443校园域，Android单独校验校园认证导航，iOS按当前login/service WebView身份选择对应策略并拒绝旧视图导航。学习平台会话读取通过自身校验入口。修复后的本机严格Windows52项通过（exit0），新APK的完整Android脚本exit0：CAS窗口分别尝试外部学习平台、校园HTTP和认证域非标准TLS端口，均保持原登录地址且不产生这些目标的请求；工具菜单、采集生命周期、退出清理、线路还原及独立HTTPS仍通过。
 
-红/绿日志为`auth-navigation-red.log`（Rust）、`auth-navigation-mobile-red.log`、`auth-navigation-mobile-green.log`和`auth-navigation-windows-green.log`。新iOS认证导航业务尚未运行验证；新Swift代码需对应新提交的macOS编译验证。
+红/绿日志为`auth-navigation-red.log`（Rust）、`auth-navigation-mobile-red.log`、`auth-navigation-mobile-green.log`和`auth-navigation-windows-green.log`。提交bdda624的macOS CI已完成新Swift代码编译链接及安装启动；iOS认证导航业务尚未运行验证。
 
 ## 最新已完成的云端基线
 
-提交755c7c649ecf7e0cbe1388de5983e328423121c1的[CI 47263416268](https://github.com/ZHT0711/neu-portal/actions/runs/47263416268)已完成，Windows、Android、账号/Cookie模型和iOS四job全部成功。新iOS启动证据：一次性模拟器932012B3-3EB3-43A9-AEDB-476331ACE6F1，PID22124在8秒前后相同，截图SHA-256为9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df，下载检查主界面/中文/底栏可见。此已完成基线包含退出/传输/线路修复。随后提交20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce的[CI 47265963235](https://github.com/ZHT0711/neu-portal/actions/runs/47265963235)也已四job全部成功，覆盖工具菜单及iOS overlay：实际app字段检查通过，一次性模拟器DABF852C-7608-40F2-A3D4-1375F95C5F3B，PID12899在8秒前后相同，截图SHA-256为de76c824668871bd662bb906c6223edcb873ff06d6c1f004c000dc21cdb216c3。此第二基线不含上述后续认证导航修复，不能用来证明新提交通过。
+提交755c7c649ecf7e0cbe1388de5983e328423121c1的[CI 47263416268](https://github.com/ZHT0711/neu-portal/actions/runs/47263416268)已完成，Windows、Android、账号/Cookie模型和iOS四job全部成功。新iOS启动证据：一次性模拟器932012B3-3EB3-43A9-AEDB-476331ACE6F1，PID22124在8秒前后相同，截图SHA-256为9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df，下载检查主界面/中文/底栏可见。此已完成基线包含退出/传输/线路修复。随后提交20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce的[CI 47265963235](https://github.com/ZHT0711/neu-portal/actions/runs/47265963235)也已四job全部成功，覆盖工具菜单及iOS overlay：实际app字段检查通过，一次性模拟器DABF852C-7608-40F2-A3D4-1375F95C5F3B，PID12899在8秒前后相同，截图SHA-256为de76c824668871bd662bb906c6223edcb873ff06d6c1f004c000dc21cdb216c3。认证导航修复提交bdda624625e3e2c28a895d5102091cd1b8e86de1的[CI 47267441410](https://github.com/ZHT0711/neu-portal/actions/runs/47267441410)已四job全部成功，Windows严格Rust52项、Android原生策略/采集/认证导航及独立HTTPS、账号/Cookie证明均通过。iOS新Swift代码完成编译链接、metadata检查和fresh simulator安装启动：模拟器679265AF-4DFE-4DF0-9F2F-44BFA5802AC3，PID11847在8秒前后相同，截图SHA-256为812af66e546baa71908565aac5fbeda47dfa8f24d5488fba7f022a8e0665824c。原始产物下载至prototypes/tauri/outputs/ios-runtime-bdda/；这不证明iOS认证导航或其他业务操作。该CI不含随后课表改动。
 
 ## 范围限制
 

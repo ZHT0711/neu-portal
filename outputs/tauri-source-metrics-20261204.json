@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
+  "headAtMeasurement": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -534,8 +534,8 @@
     "ref": "working-tree",
     "repository": {
       "files": 136,
-      "rawLines": 34884,
-      "bytes": 1459981
+      "rawLines": 34957,
+      "bytes": 1466977
     },
     "flutterLib": {
       "files": 35,
@@ -544,8 +544,8 @@
     },
     "tauriClientWithNativeAndTools": {
       "files": 53,
-      "rawLines": 13356,
-      "bytes": 661510
+      "rawLines": 13429,
+      "bytes": 668506
     },
     "files": [
       {
@@ -1078,15 +1078,15 @@
       },
       {
         "path": "prototypes/tauri/src/main.ts",
-        "lines": 1160,
-        "bytes": 105011,
-        "sha256": "bfe513528af20b9ed5795ecb142dbe900542327d5b6b509f812d772f353c61c4"
+        "lines": 1175,
+        "bytes": 106305,
+        "sha256": "1f6f286f6a33b85298d12e280704b85e5eef6289f38653ef4cc433508da0e96f"
       },
       {
         "path": "prototypes/tauri/src/style.css",
-        "lines": 417,
-        "bytes": 35670,
-        "sha256": "af4a26d4aa63fbb3747a51a30dc0357e2598e30cfd2e830eeacb92702644c389"
+        "lines": 419,
+        "bytes": 35951,
+        "sha256": "794f095042277fd2ab66938d433992a9dbf20bca8016ac602e20af6070ef081d"
       },
       {
         "path": "prototypes/tauri/tools/measure-source.py",
@@ -1150,9 +1150,9 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-ui.cjs",
-        "lines": 383,
-        "bytes": 30430,
-        "sha256": "44867d9ff0a0278b0f4eaeccaa40e36e9f03c1d6b28b758fb3efb8dad12801be"
+        "lines": 439,
+        "bytes": 35851,
+        "sha256": "e25f460f2e2f54f1e207ec8ab1500ca503e9ddd8e77c356115e8fb391c9b86e8"
       },
       {
         "path": "prototypes/tauri/tools/test-domain.mjs",
@@ -1366,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7359542174670315,
+  "repositoryReductionFraction": -0.7395869619308286,
   "halfRepositoryAchieved": false
 }

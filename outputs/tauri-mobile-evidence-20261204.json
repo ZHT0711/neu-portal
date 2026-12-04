@@ -77,16 +77,16 @@
     "scope": "Android36 installed debug APK NetworkSecurityPolicy query plus release merged manifest check; no real legacy campus server request"
   },
   "ios": {
-    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
-    "ci": 47265963235,
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
     "buildSucceeded": true,
     "runtime": {
       "passed": true,
-      "simulator": "DABF852C-7608-40F2-A3D4-1375F95C5F3B",
+      "simulator": "679265AF-4DFE-4DF0-9F2F-44BFA5802AC3",
       "bundle": "cn.neu.portal.desktop",
-      "pid": 12899,
+      "pid": 11847,
       "observationSeconds": 8,
-      "screenshotSha256": "de76c824668871bd662bb906c6223edcb873ff06d6c1f004c000dc21cdb216c3",
+      "screenshotSha256": "812af66e546baa71908565aac5fbeda47dfa8f24d5488fba7f022a8e0665824c",
       "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
     },
     "metadata": {
@@ -101,9 +101,9 @@
     }
   },
   "windows": {
-    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
-    "ci": 47265963235,
-    "rustReleaseTests": 51,
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
+    "rustReleaseTests": 52,
     "domainTests": 28,
     "uiSmokePassed": true
   },
@@ -158,11 +158,12 @@
     "scope": "Android36 intercepted pages, shared route helpers, no school credentials or proof of all network transitions"
   },
   "lastValidatedBaseCi": {
-    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
-    "ci": 47265963235,
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
     "allFourJobsSuccessful": true,
     "includesNewMenuAndIosOverlay": true,
-    "includesAuthenticationHardening": false
+    "includesAuthenticationHardening": true,
+    "includesScheduleDateChanges": false
   },
   "mobileTools": {
     "androidRuntimePassed": true,
@@ -197,8 +198,10 @@
       "http://jwxt.neu.edu.cn/login-scope-fixture",
       "https://pass.neu.edu.cn:4443/login-scope-fixture"
     ],
-    "iosHardeningCompiled": false,
+    "iosHardeningCompiled": true,
     "iosNavigationRuntimeTested": false,
-    "scope": "Concrete Rust assertion and Android native runtime counterexamples; finite intercepted denial cases after fix, not a proof over all platform navigation traces"
+    "scope": "Concrete Rust assertion and Android native runtime counterexamples; finite intercepted denial cases after fix, not a proof over all platform navigation traces",
+    "compiledCommit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410
   }
 }

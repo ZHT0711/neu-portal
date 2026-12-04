@@ -57,14 +57,14 @@ const desktop = isTauri();
 const mobileDevice = /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const state: {
   page: Page; mode: Mode; local: LocalState | null; dashboard: Resource<PortalDashboard>;
-  week: Resource<PortalWeek>; grades: Resource<PortalGradeReport>; cg: Resource<CGReport>; learningReports: Partial<Record<LearningPlatform, Resource<LearningReport>>>; learningPlatform: LearningPlatform; learningFilter: 'all' | 'pending' | 'completed' | 'overdue'; learningQuery: string;
+  week: Resource<PortalWeek>; todayWeek: Resource<PortalWeek>; grades: Resource<PortalGradeReport>; cg: Resource<CGReport>; learningReports: Partial<Record<LearningPlatform, Resource<LearningReport>>>; learningPlatform: LearningPlatform; learningFilter: 'all' | 'pending' | 'completed' | 'overdue'; learningQuery: string;
   card: Resource<CardState>; events: PlannerEvent[]; notice: string; tone: Tone; query: string; category: string;
   weekNumber: number; selectedDate: string; cardMonth: string; theme: 'light' | 'dark' | 'system'; accent: 'neu' | 'teal' | 'green' | 'violet' | 'amber' | 'rose' | 'system'; systemAccent: string; reducedMotion: boolean; largeText: boolean; interfaceStyle: 'auto' | 'ios' | 'material'; access: AccessMode; vpnOn: boolean;
   serviceLabels: Partial<Record<BrowserSource, string>>; remember: boolean;
   captcha: CaptchaResult | null; sms: SmsResult | null; authChallenge: string;
   pending: boolean; loadingLocal: boolean; mobileMore: boolean;
 } = {
-  page: 'home', mode: 'live', local: null, dashboard: resource(), week: resource(), grades: resource(), cg: resource(), learningReports: {}, learningPlatform: 'mooc', learningFilter: 'pending', learningQuery: '', card: resource(), events: [],
+  page: 'home', mode: 'live', local: null, dashboard: resource(), week: resource(), todayWeek: resource(), grades: resource(), cg: resource(), learningReports: {}, learningPlatform: 'mooc', learningFilter: 'pending', learningQuery: '', card: resource(), events: [],
 
   notice: '', tone: 'info', query: '', category: '全部', weekNumber: weekNumberOf(new Date()), selectedDate: isoDate(new Date()), cardMonth: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
   theme: 'system', accent: 'neu', systemAccent: '', reducedMotion: false, largeText: false, interfaceStyle: 'auto', access: 'auto', vpnOn: false, serviceLabels: {}, remember: false, captcha: null, sms: null, authChallenge: '', pending: false, loadingLocal: desktop, mobileMore: false,
@@ -79,15 +79,15 @@ function effectiveAccent(): string {
   if (state.accent === 'system') return /^#[0-9a-f]{6}$/i.test(state.systemAccent) ? state.systemAccent : '#3553a2';
   return ({ neu: '#3553a2', teal: '#0f766e', green: '#26745b', violet: '#6955a3', amber: '#925b11', rose: '#a84359' } as const)[state.accent];
 }
-const accountRequestGenerations: Record<AccountRequestKey, number> = { dashboard: 0, week: 0, grades: 0, card: 0, cg: 0, mooc: 0, chaoxing: 0 };
-type AccountRequestKey = 'dashboard' | 'week' | 'grades' | 'card' | 'cg' | 'mooc' | 'chaoxing';
+const accountRequestGenerations: Record<AccountRequestKey, number> = { dashboard: 0, week: 0, todayWeek: 0, grades: 0, card: 0, cg: 0, mooc: 0, chaoxing: 0 };
+type AccountRequestKey = 'dashboard' | 'week' | 'todayWeek' | 'grades' | 'card' | 'cg' | 'mooc' | 'chaoxing';
 function beginAccountRequest(key: AccountRequestKey): number { return ++accountRequestGenerations[key]; }
 function isCurrentSessionRequest(epoch: number): boolean { return epoch === sessionRequestEpoch && state.mode === 'live'; }
 function resetAccountData(nextScope = ''): void {
   accountEpoch++;
   for (const key of Object.keys(accountRequestGenerations) as AccountRequestKey[]) accountRequestGenerations[key]++;
   accountScope = nextScope;
-  state.dashboard = resource(); state.week = resource(); state.grades = resource(); state.cg = resource(); state.learningReports = {}; state.card = resource(); state.serviceLabels = {};
+  state.dashboard = resource(); state.week = resource(); state.todayWeek = resource(); state.grades = resource(); state.cg = resource(); state.learningReports = {}; state.card = resource(); state.serviceLabels = {};
 }
 function applyPreferences(value: unknown): void {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
@@ -114,6 +114,9 @@ function hydrateLocal(incoming: LocalState): void {
   if (data?.weekCache) {
     const cached = data.weekCache[weekStartOf(state.weekNumber)] ?? data.weekCache[String(state.weekNumber)];
     if (cached) state.week = { status: 'ready', data: parseWeekOccurrences(cached), error: '' };
+    const todayWeek = weekNumberOf(new Date());
+    const todayCached = data.weekCache[weekStartOf(todayWeek)] ?? data.weekCache[String(todayWeek)];
+    if (todayCached) state.todayWeek = { status: 'ready', data: parseWeekOccurrences(todayCached), error: '' };
   }
   if (data?.gradeCache) state.grades = { status: 'ready', data: data.gradeCache, error: '' };
   if (Array.isArray(data?.events)) state.events = data.events.map(parsePlannerEvent).filter(event => event.id && event.name && /^\d{4}-\d{2}-\d{2}$/.test(event.dateIso));
@@ -413,26 +416,24 @@ function renderDataCards(): HTMLElement {
   return panel;
 }
 function timelineFor(date: string): CourseOccurrence[] {
-  const rows = localAgenda(date, state.week.data);
-  if (state.mode !== 'demo' && state.week.status !== 'ready' && !state.week.data && !state.events.some(event => event.dateIso === date)) return [];
-  return rows;
+  return localAgenda(date, state.todayWeek.data);
 }
 function timelineCard(): HTMLElement {
+  const date = state.mode === 'demo' ? addDays(anchorWeekStart, 1) : isoDate(new Date());
   const card = el('section', 'card timeline-panel'); const head = el('div', 'card-heading'); head.append(el('div', '', ''));
   const title = el('div'); title.append(el('span', 'eyebrow', 'YOUR DAY'), el('h2', '', '今日行程'));
-  const count = timelineFor(state.selectedDate).length; head.replaceChildren(title, withSource(state.mode === 'demo' ? 'fixture' : '门户课表')); card.append(head);
-  if (state.mode === 'live' && state.week.status === 'error' && state.week.data) card.append(el('p', 'safe-note', '当前显示的是上次成功读取的课表。'));
-  const agenda = timelineFor(state.selectedDate);
-  if (state.mode === 'live' && !liveReady()) { card.append(emptyState('登录后查看个人课表', '此处不会用示例课程代替你的课表。', 'go:settings')); return card; }
-  if (state.mode === 'live' && state.week.status === 'loading') { card.append(loadingState('正在读取本周课表…')); return card; }
+  const agenda = timelineFor(date); head.replaceChildren(title, withSource(state.mode === 'demo' ? 'fixture' : '门户课表')); card.append(head);
+  if (state.mode === 'live' && state.todayWeek.status === 'error' && state.todayWeek.data) card.append(el('p', 'safe-note', '当前显示的是上次成功读取的课表。'));
+  if (state.mode === 'live' && !liveReady() && !agenda.length) { card.append(emptyState('登录后查看个人课表', '此处不会用示例课程代替你的课表。', 'go:settings')); return card; }
+  if (state.mode === 'live' && state.todayWeek.status === 'loading' && !agenda.length) { card.append(loadingState('正在读取本周课表…')); return card; }
   if (!agenda.length) { card.append(emptyState('今天没有已同步的安排', state.mode === 'demo' ? '此示例日期没有排课。' : '课表为空或尚未同步。', state.mode === 'live' ? 'load-week' : 'go:schedule')); return card; }
-  const list = el('ol', 'timeline-list'); list.setAttribute('aria-label', `${fmtDate(state.selectedDate)}的课程安排`);
+  const list = el('ol', 'timeline-list'); list.setAttribute('aria-label', `${fmtDate(date)}的课程安排`);
   for (const row of agenda.slice(0, 5)) {
     const item = el('li', `timeline-item ${row.slot.kind}`); const time = el('time', 'timeline-time', hm(row.slot.startMinutes)); time.dateTime = `${row.date}T${hm(row.slot.startMinutes)}:00`;
     const details = el('div', 'timeline-copy'); details.append(el('strong', '', row.slot.name), el('span', '', [hm(row.slot.startMinutes) + '—' + hm(row.slot.endMinutes), row.slot.room].filter(Boolean).join(' · ')));
     item.append(time, el('span', 'timeline-marker'), details); list.append(item);
   }
-  card.append(list); if (count > 5) card.append(el('p', 'muted small', `还有 ${count - 5} 项安排`)); return card;
+  card.append(list); if (agenda.length > 5) card.append(el('p', 'muted small', `还有 ${agenda.length - 5} 项安排`)); return card;
 }
 function emptyState(title: string, detail: string, action?: string): HTMLElement {
   const box = el('div', 'empty-state'); box.append(el('span', 'empty-mark', '—'), el('strong', '', title), el('p', '', detail));
@@ -489,9 +490,10 @@ function renderSchedule(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('WEEKLY PLANNER', '课程日历', '按周查看课程安排。实时课表仅在登录并成功读取后显示。'));
   const weekStart = state.mode === 'demo' ? addDays(anchorWeekStart, 7 * (state.weekNumber - anchorWeekNumber)) : weekStartOf(state.weekNumber); const dates = weekDates(weekStart); const weekNo = state.weekNumber;
   const toolbar = el('div', 'page-actions');
-  const title = el('div'); title.append(el('span', 'eyebrow', '2026—2027 学年'), el('h2', '', `第 ${weekNo} 周`)); const controls = el('div', 'week-controls'); controls.append(button('← 上一周', 'week-prev', 'button quiet'), button('本周', 'week-now', 'button quiet'), button('下一周 →', 'week-next', 'button quiet')); toolbar.append(title, controls); toolbar.append(withSource('门户课表'));
+  const title = el('div'); title.append(el('span', 'eyebrow', '2026—2027 学年'), el('h2', '', `第 ${weekNo} 周`)); const controls = el('div', 'week-controls'); controls.append(button('← 上一周', 'week-prev', 'button quiet'), button('本周', 'week-now', 'button quiet'), button('下一周 →', 'week-next', 'button quiet')); toolbar.append(title, controls);
+  const jump = el('label', 'week-date'); jump.append(el('span', '', '跳转到日期')); const dateInput = el('input'); dateInput.type = 'date'; dateInput.value = state.selectedDate; dateInput.dataset.scheduleDate = 'true'; jump.append(dateInput); toolbar.append(jump, withSource('门户课表'));
   page.append(toolbar);
-  if (state.mode === 'live' && !liveReady() && !state.week.data && !state.events.length) { page.append(emptyState('课表尚不可用', '先连接学校账户；若本机有缓存，会先显示已保存的课程。', 'go:settings')); return page; }
+  if (state.mode === 'live' && !liveReady() && !state.week.data && !state.events.length) page.append(emptyState('课表尚不可用', '可以添加本机日程；连接学校账户后可读取课程与考试。', 'go:settings'));
   if (state.mode === 'live' && state.week.status === 'loading') page.append(loadingState('正在读取课程与考试…'));
   else if (state.mode === 'live' && state.week.status === 'error') {
     page.append(emptyState('课表读取失败', state.week.error, 'load-week'));
@@ -764,16 +766,18 @@ async function refreshDashboard(): Promise<void> {
   render();
 }
 async function loadWeek(): Promise<void> {
-  if (!desktop || !liveReady()) return;
-  const epoch = accountEpoch, scope = accountScope, generation = beginAccountRequest('week');
-  state.week.status = 'loading'; state.week.error = ''; render();
+  if (!desktop || !liveReady()) { render(); return; }
+  const key = state.page === 'home' ? 'todayWeek' : 'week';
+  const startIso = weekStartOf(key === 'todayWeek' ? weekNumberOf(new Date()) : state.weekNumber);
+  const epoch = accountEpoch, scope = accountScope, generation = beginAccountRequest(key);
+  state[key].status = 'loading'; state[key].error = ''; render();
   try {
-    const data = await call('portal_week', { startIso: weekStartOf(state.weekNumber) });
-    if (!isCurrentAccountRequest(epoch, scope, 'week', generation)) return;
-    state.week.data = parseWeekOccurrences(data); state.week.status = 'ready'; state.week.error = '';
+    const data = await call('portal_week', { startIso });
+    if (!isCurrentAccountRequest(epoch, scope, key, generation)) return;
+    state[key].data = parseWeekOccurrences(data); state[key].status = 'ready'; state[key].error = '';
   } catch (error) {
-    if (!isCurrentAccountRequest(epoch, scope, 'week', generation)) return;
-    state.week.status = 'error'; state.week.error = errText(error);
+    if (!isCurrentAccountRequest(epoch, scope, key, generation)) return;
+    state[key].status = 'error'; state[key].error = errText(error);
   }
   render();
 }
@@ -981,7 +985,8 @@ function parseClock(value: string): number | null {
 async function addPlannerEvent(form: HTMLFormElement): Promise<void> {
   const values = new FormData(form);
   const name = String(values.get('name') ?? '').trim();
-  const dateIso = String(values.get('dateIso') ?? '').trim();
+  let dateIso = String(values.get('dateIso') ?? '').trim();
+  try { dateIso = isoDate(dateIso); } catch { dateIso = ''; }
   const startMinutes = parseClock(String(values.get('start') ?? ''));
   const endMinutes = parseClock(String(values.get('end') ?? ''));
   if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
@@ -996,8 +1001,10 @@ async function addPlannerEvent(form: HTMLFormElement): Promise<void> {
   setBusy(true);
   try {
     await persistEvents([...state.events, event]);
-    state.selectedDate = dateIso;
+    const changedWeek = weekNumberOf(dateIso) !== state.weekNumber;
+    selectScheduleDate(dateIso);
     notice('本地日程已添加。', 'good');
+    if (changedWeek && state.mode === 'live') await loadWeek();
   } catch (error) {
     notice(errText(error), 'error');
   } finally { setBusy(false); }
@@ -1017,12 +1024,19 @@ function loadBrowserEvents(): PlannerEvent[] {
     return Array.isArray(raw) ? raw.map(parsePlannerEvent).filter(event => event.id && event.name && /^\d{4}-\d{2}-\d{2}$/.test(event.dateIso)) : [];
   } catch { return []; }
 }
-function moveWeek(delta: number): void {
-  const selectedWeekday = new Date(`${state.selectedDate}T12:00:00`).getDay();
-  state.weekNumber += delta;
-  const start = state.mode === 'demo' ? addDays(anchorWeekStart, 7 * (state.weekNumber - anchorWeekNumber)) : weekStartOf(state.weekNumber);
-  state.selectedDate = addDays(start, selectedWeekday);
+function selectScheduleDate(raw: string): boolean {
+  try {
+    const date = isoDate(raw), week = weekNumberOf(date);
+    if (week !== state.weekNumber) {
+      beginAccountRequest('week');
+      const cached = state.local?.data?.weekCache?.[weekStartOf(week)] ?? state.local?.data?.weekCache?.[String(week)];
+      state.week = state.mode === 'live' && cached ? { status: 'ready', data: parseWeekOccurrences(cached), error: '' } : resource();
+    }
+    state.weekNumber = week; state.selectedDate = date;
+    return true;
+  } catch { notice('请选择有效日期。', 'error'); return false; }
 }
+function moveWeek(delta: number): void { selectScheduleDate(addDays(state.selectedDate, 7 * delta)); }
 function toggleDemo(): void {
   sessionRequestEpoch++;
   state.pending = false; state.captcha = null; state.sms = null; state.authChallenge = '';
@@ -1059,6 +1073,7 @@ app.addEventListener('compositionend', event => {
 });
 app.addEventListener('change', event => {
   const target = event.target;
+  if (target instanceof HTMLInputElement && target.dataset.scheduleDate) { if (selectScheduleDate(target.value)) { if (state.mode === 'live') void loadWeek(); else render(); } return; }
   if (target instanceof HTMLInputElement && target.dataset.remember) { state.remember = target.checked; return; }
   if (target instanceof HTMLInputElement && target.dataset.setting === 'vpn') { state.vpnOn = target.checked; render(); return; }
   if (target instanceof HTMLInputElement && target.dataset.setting === 'reducedMotion') { state.reducedMotion = target.checked; render(); return; }
@@ -1103,7 +1118,7 @@ app.addEventListener('click', async event => {
     case 'load-grades': await loadGrades(); break;
     case 'week-prev': moveWeek(-1); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'week-next': moveWeek(1); if (state.mode === 'live') await loadWeek(); else render(); break;
-    case 'week-now': if (state.mode === 'demo') { state.weekNumber = anchorWeekNumber; state.selectedDate = addDays(anchorWeekStart, 1); render(); } else { state.weekNumber = weekNumberOf(new Date()); state.selectedDate = isoDate(new Date()); await loadWeek(); } break;
+    case 'week-now': selectScheduleDate(state.mode === 'demo' ? addDays(anchorWeekStart, 1) : isoDate(new Date())); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'card-open': await cardAction(true); break;
     case 'card-sync': await cardAction(); break;
     case 'card-month-prev': state.cardMonth = shiftCardMonth(state.cardMonth, -1); if (state.card.status === 'ready') await cardAction(); else render(); break;

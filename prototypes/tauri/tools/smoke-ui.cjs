@@ -67,6 +67,26 @@ const { chromium } = require('playwright');
     await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
     assert.equal(await page.locator('input[data-search="true"]').last().inputValue(), '图书馆', 'service query survives navigation to another page and back');
     await page.locator('input[data-search="true"]').last().fill('');
+    await page.locator('[data-action="go:schedule"]').first().click();
+    assert.equal(await page.locator('form[data-form="planner"]').count(), 1, 'an anonymous user can add the first local event without a campus session');
+    await page.getByLabel('跳转到日期', { exact: true }).fill('2027-01-05');
+    await page.locator('.calendar-day.selected[data-date="2027-01-05"]').waitFor();
+    assert.equal(await page.locator('.page-actions h2').innerText(), '第 19 周');
+    const anonymousPlanner = page.locator('form[data-form="planner"]');
+    await anonymousPlanner.locator('[name="name"]').fill('离线跨周日程');
+    await anonymousPlanner.locator('[name="dateIso"]').fill('2027-01-12');
+    await anonymousPlanner.getByRole('button', { name: '添加日程', exact: true }).click();
+    await page.locator('.notice').filter({ hasText: '本地日程已添加。' }).waitFor();
+    assert.equal(await page.locator('.page-actions h2').innerText(), '第 20 周', 'adding an event in another week aligns the visible week');
+    await page.locator('.calendar-day.selected[data-date="2027-01-12"]').waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('[data-action="go:schedule"]').first().click();
+    await page.getByLabel('跳转到日期', { exact: true }).fill('2027-01-12');
+    await page.getByRole('button', { name: '删除', exact: true }).click();
+    await page.locator('.notice').filter({ hasText: '本地日程已删除。' }).waitFor();
+    assert.equal(await page.locator('form[data-form="planner"]').count(), 1, 'deleting the last local event keeps the planner available');
+    await page.locator('[data-action="go:services"]').first().click();
+
 
     await page.locator('[data-action="toggle-demo"]').click();
     await page.locator('.notice').filter({ hasText: '离线示例已开启：数据来自随包演示快照，不是账号实时信息。' }).waitFor();
@@ -159,6 +179,10 @@ const { chromium } = require('playwright');
       const signedOut = { hasSession: false, profile: null, data: {}, accessMode: 'auto', vpnOn: false };
       let activeLocal = accountA;
       window.__portalWeekCalls = 0;
+      window.__portalWeekStarts = [];
+      const today = new Date();
+      const dateText = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      window.__todayIso = dateText(today); today.setDate(today.getDate() - today.getDay()); window.__todayStart = dateText(today);
       const mooc = { accountKey: 'mooc-fixture', courses: [{ id: 'NEU-1', termId: '1', title: '算法课程', url: 'https://www.icourse163.org/learn/NEU-1?tid=1' }], assignments: [
         { id: 'm1', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Alpha homework', kind: '作业', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: '2099-01-01T00:00:00Z', completed: false },
         { id: 'm2', courseKey: 'NEU-1.1', courseTitle: '算法课程', title: 'Beta quiz', kind: '测验', url: 'https://www.icourse163.org/learn/NEU-1?tid=1', deadline: null, completed: true },
@@ -192,7 +216,12 @@ const { chromium } = require('playwright');
           if (window.__delayNextDashboard) { window.__delayNextDashboard = false; window.__dashboardPending = true; return new Promise(resolve => { window.__resolveDashboard = () => resolve({ profile: accountA.profile }); }); }
           return activeLocal.profile ? { profile: activeLocal.profile } : {};
         }
-        if (command === 'portal_week') { window.__portalWeekCalls++; return []; }
+        if (command === 'portal_week') {
+          window.__portalWeekCalls++; window.__portalWeekStarts.push(args.startIso);
+          const rows = [{ date: args.startIso === window.__todayStart ? window.__todayIso : args.startIso, slot: { name: args.startIso === window.__todayStart ? '今日课程夹具' : `课表 ${args.startIso}`, startMinutes: 480, endMinutes: 540, kind: 'course' } }];
+          if (window.__delayNextWeek) { window.__delayNextWeek = false; window.__weekPending = true; return new Promise(resolve => { window.__resolveWeek = () => resolve(rows); }); }
+          return rows;
+        }
         if (command === 'open_service') return `${args.name}-window`;
         if (command === 'collect_browser_data') {
           if (window.__delayNextCollect) { window.__delayNextCollect = false; window.__collectPending = true; return new Promise(resolve => { window.__resolveCollect = () => resolve(staleMooc); }); }
@@ -211,6 +240,33 @@ const { chromium } = require('playwright');
     await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeNavigation);
     await nativePage.waitForTimeout(40);
     assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 1, 'one schedule navigation issues exactly one week request');
+    await nativePage.getByLabel('跳转到日期', { exact: true }).fill('2027-01-05');
+    await nativePage.getByText('课表 2027-01-03', { exact: true }).waitFor();
+    assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 2, 'date jump issues exactly one request for the selected week');
+    assert.equal(await nativePage.evaluate(() => window.__portalWeekStarts.at(-1)), '2027-01-03');
+    await nativePage.evaluate(() => { window.__delayNextWeek = true; });
+    await nativePage.getByLabel('跳转到日期', { exact: true }).fill('2027-02-01');
+    await nativePage.waitForFunction(() => window.__weekPending);
+    assert.equal(await nativePage.getByText('课表 2027-01-03', { exact: true }).count(), 0, 'changing weeks clears unrelated previous-week rows while loading');
+    await nativePage.getByLabel('跳转到日期', { exact: true }).fill('2027-02-08');
+    await nativePage.getByText('课表 2027-02-07', { exact: true }).waitFor();
+    await nativePage.evaluate(() => window.__resolveWeek());
+    await nativePage.waitForTimeout(40);
+    await nativePage.getByText('课表 2027-02-07', { exact: true }).waitFor();
+    assert.equal(await nativePage.getByText('课表 2027-01-31', { exact: true }).count(), 0, 'a late prior-week response cannot replace the current week');
+    await nativePage.locator('.calendar-day.selected[data-date="2027-02-08"]').waitFor();
+    const todayStart = await nativePage.evaluate(() => {
+      const date = new Date(); date.setDate(date.getDate() - date.getDay());
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    });
+    const weekCallsBeforeHome = await nativePage.evaluate(() => window.__portalWeekCalls);
+    await nativePage.locator('[data-action="go:home"]').first().click();
+    await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeHome);
+    assert.equal(await nativePage.evaluate(() => window.__portalWeekStarts.at(-1)), todayStart, 'home requests the real current week after browsing a future schedule week');
+    await nativePage.locator('.timeline-panel').getByText('今日课程夹具', { exact: true }).waitFor();
+    assert.equal(await nativePage.locator('.timeline-panel').getByText('课表 2027-02-07', { exact: true }).count(), 0, 'future selected-week entries are never labelled as today');
+    await nativePage.locator('[data-action="go:schedule"]').first().click();
+    await nativePage.locator('.calendar-day.selected[data-date="2027-02-08"]').waitFor();
     await nativePage.locator('[data-action="go:learning"]').first().click();
     await nativePage.locator('[data-action="learning-open:mooc"]').click();
     await nativePage.locator('[data-action="learning-sync:mooc"]').click();
@@ -373,7 +429,7 @@ const { chromium } = require('playwright');
       passed: true,
       services: expectedDirectoryCount,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));
