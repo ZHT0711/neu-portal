@@ -31,7 +31,7 @@
 | I-11 | 公开门户 API 不应被错误地包进 WebVPN | `transport::request` 依据 URL/线路分流，公开 portal host 直接请求；`prepare_internal` 只处理内网目标；Rust routing tests 覆盖 | 检查通过（夹具） |
 | I-12 | WebVPN 目标必须匹配固定加密前缀和目标系统，不能由调用方注入任意网关地址 | `browser_data::arguments` 对 grades/card/CG 检查固定 ciphertext 和 marker；Rust 测试用 evil URL 拒绝 | 检查通过 |
 | I-13 | HTTP兼容服务不能使HTTPS认证域降级 | 新回归实际反例：旧`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与此前审计结论冲突。现Rust/Android/iOS服务入口和原生导航策略拒绝pass/personal/webvpn的HTTP；Rust覆盖大小写和末尾点，保留教务HTTP及精确ipgw:8800。严格release 46项通过；提交8a2ae99的Android云端IPC回归已通过 | 反例已找到并修复；Android原生构建/运行通过 |
-| I-14 | URL 不得带 userinfo、任意端口或攻击者相似域名 | Rust、Android、iOS 三处解析后检查 host/user/password/port；测试覆盖 `neu.edu.cn.attacker.invalid` | 检查通过 |
+| I-14 | URL 不得带 userinfo、任意端口或攻击者相似域名 | 导航层已有解析/回归；后续发现Rust请求层认证端口例外、换票仅检查host，见I-44的实际反例。修复统一请求/导航策略，严格Rust50项及Android smoke通过 | 反例已找到并修复；仅列明路径/测试范围 |
 | I-15 | 公开 API 响应的部分失败不应抹除之前成功字段 | `portal::dashboard` 独立读取，`merge_dashboard_cache` 逐字段保留旧值并输出 `staleFields`；Rust partial-dashboard test 覆盖 | 检查通过 |
 | I-16 | 缓存数据必须明确可能是旧数据 | Rust 返回 `staleFields`；UI 对 profile/news/todos/dataCards/apps/hotSearches 显示旧数据提示，课表请求失败且有缓存时保留课程并标注旧课表；新增 UI fixture 覆盖全字段 | 检查通过（模拟部分失败） |
 
@@ -59,6 +59,8 @@
 
 | I-43 | 移动退出必须清除网页已设置但尚未采集到Rust快照的Cookie | Android36实际反例：慕课夹具设置合成Cookie、不采集，原APK退出后重开仍读到（red exit1）。修复先停止原生页面，再清空应用Cookie存储；同一夹具及完整移动回归green exit0，严格Windows46项通过。Android登录页dismiss停止/销毁，iOS删除default WK store全部Cookie | 反例已找到并修复；Android夹具通过；iOS退出运行未验 |
 
+| I-44 | Rust请求、浏览器导航与WebVPN换票必须共同拒绝认证降级、userinfo和任意端口，不能误拒目录HTTP | 三个实际失败断言：旧请求层拒绝`http://jwxt.neu.edu.cn/`，允许`https://pass.neu.edu.cn:4443/`，旧换票host条件允许`http://pass.neu.edu.cn/tpass/login`。请求层现复用导航白名单，换票同时检查完整URL策略，编码前检查原始目标且已编码URL幂等。严格Windows50项及Android完整smoke通过，详见`tauri-transport-policy-20261204.md` | 反例已找到并修复；无真实校园换票或形式化HTTP栈证明 |
+
 ## 4. 领域模型与 UI 状态
 
 | ID | 不变量 | 证据或反例 | 状态 |
@@ -79,7 +81,7 @@
 ## 5. 已发现的明确反例/不可声称项
 
 1. **整体 100 倍性能没有成立。** 最新 12,062 项 Chromium 真 DOM 基准（1280×900）挂载 787.609 ms、54 项挂载、热搜 dispatch 中位数 0.4 ms、dispatch-to-two-RAF 中位数 27.2 ms/p95 36.7 ms；纯搜索 no-match 短查询索引约 0.9 μs 对完整扫描约 20.96 ms，但这是领域微基准，不能推出全应用 100 倍。与上一回合类似负载数据有波动，不构成稳定的 100× 证明。
-2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明、Android策略与退出回归后的工作树34,428行，Flutter `lib`为14,415行，Tauri含原生/工具12,900行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净减少358行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
+2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明、Android策略与退出回归后的工作树34,461行，Flutter `lib`为14,415行，Tauri含原生/工具12,933行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净减少325行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
 3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。提交5af371a的iOS simulator完整编译/链接通过；提交97b3699的fresh simulator安装、启动、8秒进程存活和主界面截图已通过，仍不证明真实校园业务；不能据此声称移动SSO持久化始终有效。
 4. **浏览器迁移仍不完整。** Windows隔离桌面smoke已验证导航/刷新/复制/关闭和remote IPC隔离；Android 36原生WebView验证返回后同步、系统返回键、同URL替换与关闭隔离。UA、权限、新窗口、系统外部浏览器、HTTP/HTTPS组合、真实手机/校园认证以及iOS运行仍未完整验证。Android构建的Gradle任务另发现硬编码旧项目CLI绝对路径，现改为当前仓库的Node依赖；构建通过不能代替上述运行验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。

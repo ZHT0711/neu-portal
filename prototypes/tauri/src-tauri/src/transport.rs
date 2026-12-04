@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 use crate::{
-    absorb_response_cookie, cookie_domain_allowed, cookie_header_for_url, is_trusted_portal_url,
-    StoredCookie, StoredState,
+    absorb_response_cookie, cookie_domain_allowed, cookie_header_for_url, StoredCookie, StoredState,
 };
 
 const VPN: &str = "https://webvpn.neu.edu.cn";
@@ -22,40 +21,7 @@ pub struct Document {
 }
 
 fn authorized(url: &Url) -> bool {
-    if !url.username().is_empty() || url.password().is_some() {
-        return false;
-    }
-    let Some(host) = url
-        .host_str()
-        .map(|h| h.trim_end_matches('.').to_ascii_lowercase())
-    else {
-        return false;
-    };
-    let port_ok = match url.scheme() {
-        "https" => url.port().is_none_or(|p| p == 443),
-        "http" => url.port().is_none_or(|p| p == 80),
-        _ => false,
-    };
-    (is_trusted_portal_url(url) && (host == "pass.neu.edu.cn" || port_ok))
-        || (cookie_domain_allowed(&host) && port_ok && url.scheme() == "https")
-        || (host == "webvpn.neu.edu.cn" && url.scheme() == "https")
-        || (host == "ipgw.neu.edu.cn" && url.scheme() == "http" && url.port() == Some(8800))
-        || (host == "219.216.96.4" && ["http", "https"].contains(&url.scheme()))
-        || (url.scheme() == "http"
-            && matches!(
-                (host.as_str(), url.port()),
-                ("210.30.206.130", None)
-                    | ("219.216.96.91", None)
-                    | ("210.30.202.96", Some(8080))
-                    | ("219.216.96.64", None)
-                    | ("210.30.202.99", None)
-                    | ("210.30.206.223", Some(8088))
-                    | ("210.30.200.57", None)
-            ))
-        || (port_ok
-            && ["moe.gov.cn", "most.gov.cn", "nsfc.gov.cn", "scholar.edu.cn"]
-                .iter()
-                .any(|root| host == *root || host.ends_with(&format!(".{root}"))))
+    crate::is_allowed_service_url(url.as_str())
 }
 fn internal(url: &Url) -> bool {
     matches!(
@@ -71,6 +37,14 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 pub fn wrap(raw: &Url) -> Result<Url, String> {
+    // Validate before encoding: wrapping must not discard forbidden userinfo,
+    // protocols or ports from an otherwise rejected redirect.
+    if !authorized(raw) {
+        return Err("WebVPN目标地址不受信任".into());
+    }
+    if is_vpn(raw) {
+        return Ok(raw.clone());
+    }
     let host = raw.host_str().ok_or("目标地址缺少主机")?;
     let cipher = Aes128::new(VPN_KEY.into());
     let mut feedback = *VPN_KEY;
@@ -242,6 +216,10 @@ fn client(state: &StoredState) -> Result<Client, String> {
         .build()
         .map_err(|e| e.to_string())
 }
+fn vpn_auth_redirect_allowed(url: &Url) -> bool {
+    authorized(url)
+        && ["pass.neu.edu.cn", "webvpn.neu.edu.cn"].contains(&url.host_str().unwrap_or(""))
+}
 async fn exchange_vpn(state: &mut StoredState) -> Result<(), String> {
     if has_ticket(state) {
         return Ok(());
@@ -274,8 +252,7 @@ async fn exchange_vpn(state: &mut StoredState) -> Result<(), String> {
                 .and_then(|v| v.to_str().ok())
                 .ok_or("WebVPN认证跳转缺少目标")?;
             current = at.join(loc).map_err(|_| "WebVPN认证跳转无效")?;
-            if !["pass.neu.edu.cn", "webvpn.neu.edu.cn"].contains(&current.host_str().unwrap_or(""))
-            {
+            if !vpn_auth_redirect_allowed(&current) {
                 return Err("WebVPN票据交换跳转到未授权域名".into());
             }
             continue;
@@ -532,6 +509,62 @@ mod tests {
         assert!(!authorized(
             &Url::parse("https://personal.neu.edu.cn.attacker.example/").unwrap()
         ))
+    }
+    #[test]
+    fn transport_keeps_catalog_http_services_available() {
+        for raw in ["http://jwxt.neu.edu.cn/", "http://ecard.neu.edu.cn/"] {
+            assert!(authorized(&Url::parse(raw).unwrap()), "{raw}");
+        }
+    }
+    #[test]
+    fn transport_identity_origins_reject_nonstandard_ports() {
+        for raw in [
+            "https://pass.neu.edu.cn:4443/",
+            "https://webvpn.neu.edu.cn:4443/",
+        ] {
+            assert!(!authorized(&Url::parse(raw).unwrap()), "{raw}");
+        }
+    }
+    #[test]
+    fn vpn_auth_redirects_require_https_standard_port_and_no_userinfo() {
+        for raw in [
+            "http://pass.neu.edu.cn/tpass/login",
+            "http://webvpn.neu.edu.cn/login",
+            "https://webvpn.neu.edu.cn:4443/login",
+            "https://user:secret@pass.neu.edu.cn/tpass/login",
+            "https://pass.neu.edu.cn.attacker.example/",
+            "https://personal.neu.edu.cn/portal",
+        ] {
+            assert!(
+                !vpn_auth_redirect_allowed(&Url::parse(raw).unwrap()),
+                "{raw}"
+            );
+        }
+        for raw in [
+            "https://pass.neu.edu.cn/tpass/login",
+            "https://webvpn.neu.edu.cn/login?cas_login=true",
+        ] {
+            assert!(
+                vpn_auth_redirect_allowed(&Url::parse(raw).unwrap()),
+                "{raw}"
+            );
+        }
+    }
+    #[test]
+    fn vpn_wrapping_cannot_launder_rejected_redirects() {
+        for raw in [
+            "http://pass.neu.edu.cn/tpass/login",
+            "https://user:secret@jwxt.neu.edu.cn/",
+            "https://jwxt.neu.edu.cn:4443/",
+            "ftp://jwxt.neu.edu.cn/",
+            "https://attacker.example/",
+        ] {
+            assert!(wrap(&Url::parse(raw).unwrap()).is_err(), "{raw}");
+        }
+        let wrapped = wrap(&Url::parse("http://jwxt.neu.edu.cn/path?q=1#part").unwrap()).unwrap();
+        assert_eq!(wrap(&wrapped).unwrap(), wrapped);
+        assert_eq!(wrapped.query(), Some("q=1"));
+        assert_eq!(wrapped.fragment(), Some("part"));
     }
     #[test]
     fn secure_session_is_independent_of_network_probe_age() {

@@ -6,7 +6,7 @@
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "b3469271033256545b2a8b46431c2dd3a60a6166fdf4bc59329e2958f04b70d1",
+    "installedApkSha256": "037b9419ad16d477071de2b03e8d4d4f963cfca870fd85e141f6a681f1f9a486",
     "browser": "133.0.6943.137",
     "interceptedRequests": [
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
@@ -44,13 +44,13 @@
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 2482,
+    "elapsedMs": 1038,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
   "strictAndroidCliBuildPassed": true,
   "instrumentationBuildExit": 0,
   "mobileSmokeScriptExit": 0,
-  "apkBytes": 401664248,
+  "apkBytes": 401655168,
   "androidPolicy": {
     "installedPolicyTestPassed": true,
     "test": "NetworkPolicyTest",
@@ -98,5 +98,22 @@
       "prototypes/tauri/outputs/logout-cookie-green.log"
     ],
     "scope": "Android36 intercepted webpage fixture, no real school account; iOS source change requires the new commit CI and has no logout runtime assertion"
+  },
+  "transport": {
+    "counterexamples": [
+      "Catalog HTTP jwxt URL rejected",
+      "Nonstandard CAS TLS port accepted",
+      "HTTP CAS redirect accepted by VPN exchange"
+    ],
+    "redTests": {
+      "passed": 3,
+      "failed": 3,
+      "exit": 101
+    },
+    "greenStrictWindowsTests": 50,
+    "greenExit": 0,
+    "androidSmokeExit": 0,
+    "realSchoolExchangeTested": false,
+    "scope": "URL policy helpers and Android fixture/public HTTPS; does not prove real CAS/WebVPN exchange or browser route integration"
   }
 }
