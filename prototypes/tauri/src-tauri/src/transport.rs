@@ -2,6 +2,7 @@ use aes::cipher::{BlockEncrypt, KeyInit};
 use aes::Aes128;
 use cookie::Cookie;
 use reqwest::{header, redirect::Policy, Client, Method};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use url::Url;
 
@@ -323,17 +324,25 @@ async fn probe_campus() -> bool {
     }
     false
 }
-fn client(state: &StoredState) -> Result<Client, String> {
-    Client::builder()
+fn client() -> Result<Client, String> {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(12))
-        .user_agent(if state.user_agent.is_empty() {
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) NEUPortal-Tauri/0.1"
-        } else {
-            state.user_agent.as_str()
-        })
+        .pool_idle_timeout(Duration::from_secs(30))
+        .pool_max_idle_per_host(4)
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NEUPortal-Tauri/0.1")
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Failed initialization remains retryable; racing successful callers use the winning pool.
+    let _ = CLIENT.set(client);
+    Ok(CLIENT
+        .get()
+        .expect("successful HTTP client initialization")
+        .clone())
 }
 fn vpn_auth_redirect_allowed(url: &Url) -> bool {
     authorized(url)
@@ -349,10 +358,13 @@ async fn exchange_vpn(state: &mut StoredState) -> Result<(), String> {
     if crate::offline_smoke_enabled() {
         return Err("离线 smoke 已禁用WebVPN换票".into());
     }
-    let client = client(state)?;
+    let client = client()?;
     let mut current=Url::parse("https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fwebvpn.neu.edu.cn%2Flogin%3Fcas_login%3Dtrue").unwrap();
     for _ in 0..8 {
         let mut req = client.get(current.clone());
+        if !state.user_agent.is_empty() {
+            req = req.header(header::USER_AGENT, state.user_agent.as_str());
+        }
         if let Some(c) = cookie_header_for_url(state, &current) {
             req = req.header(header::COOKIE, c)
         }
@@ -446,7 +458,7 @@ pub async fn request(
     } else {
         original.clone()
     };
-    let client = client(state)?;
+    let client = client()?;
     let start = Instant::now();
     let mut current_method = Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
     let mut current_body = body.map(str::to_owned);
@@ -736,6 +748,102 @@ mod tests {
             browser_target(&Url::parse("https://webvpn.neu.edu.cn/http/abcd/path").unwrap())
                 .is_err()
         );
+    }
+    #[test]
+    fn repeated_clients_reuse_connections_without_retaining_request_identity() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        fn run(shared: bool) -> usize {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let endpoint = format!("http://{}/pool", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut connections = 0;
+                let mut requests = Vec::new();
+                while requests.len() < 2 && Instant::now() < deadline {
+                    let (mut stream, _) = match listener.accept() {
+                        Ok(connection) => connection,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(1));
+                            continue;
+                        }
+                        Err(error) => panic!("fixture accept: {error}"),
+                    };
+                    connections += 1;
+                    // Windows accepted sockets inherit the listener's nonblocking mode.
+                    stream.set_nonblocking(false).unwrap();
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(3)))
+                        .unwrap();
+                    stream
+                        .set_write_timeout(Some(Duration::from_secs(3)))
+                        .unwrap();
+                    while requests.len() < 2 {
+                        let mut headers = Vec::new();
+                        while !headers.ends_with(b"\r\n\r\n") && headers.len() < 8192 {
+                            let mut byte = [0];
+                            match stream.read(&mut byte) {
+                                Ok(1) => headers.push(byte[0]),
+                                _ => break,
+                            }
+                        }
+                        if !headers.ends_with(b"\r\n\r\n") {
+                            break;
+                        }
+                        requests.push(String::from_utf8(headers).unwrap().to_lowercase());
+                        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nSet-Cookie: POOL_SERVER=must-not-stick; Path=/\r\n\r\nok").unwrap();
+                    }
+                }
+                (connections, requests)
+            });
+            tauri::async_runtime::block_on(async {
+                for identity in ["pool-a", "pool-b"] {
+                    let client = if shared {
+                        client().unwrap()
+                    } else {
+                        Client::builder()
+                            .redirect(Policy::none())
+                            .timeout(Duration::from_secs(12))
+                            .build()
+                            .unwrap()
+                    };
+                    let text = client
+                        .get(&endpoint)
+                        .header(header::USER_AGENT, identity)
+                        .header(header::COOKIE, format!("fixture={identity}"))
+                        .send()
+                        .await
+                        .unwrap()
+                        .text()
+                        .await
+                        .unwrap();
+                    assert_eq!(text, "ok");
+                }
+            });
+            let (connections, requests) = server.join().unwrap();
+            assert_eq!(requests.len(), 2);
+
+            assert!(requests[0].contains("\r\nuser-agent: pool-a\r\n"));
+            assert!(requests[1].contains("\r\nuser-agent: pool-b\r\n"));
+            assert!(requests[0].contains("\r\ncookie: fixture=pool-a\r\n"));
+            assert!(requests[1].contains("\r\ncookie: fixture=pool-b\r\n"));
+            assert!(requests
+                .iter()
+                .all(|headers| !headers.contains("must-not-stick")));
+            connections
+        }
+        let fresh_connections = run(false);
+        let pooled_connections = run(true);
+        assert_eq!(
+            fresh_connections, 2,
+            "a new client per call cannot reuse the prior pool"
+        );
+        assert_eq!(
+            pooled_connections, 1,
+            "successive business calls should reuse the same keep-alive connection"
+        );
+        println!("HTTP_POOL fresh_connections={fresh_connections} pooled_connections={pooled_connections} requests_per_case=2 request_identity_isolated=true");
     }
     #[test]
     fn secure_session_is_independent_of_network_probe_age() {

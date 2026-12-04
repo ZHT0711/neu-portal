@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+  "headAtMeasurement": "42b9d0049264d3a04efc0ad432076b201d3b8134",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -534,8 +534,8 @@
     "ref": "working-tree",
     "repository": {
       "files": 136,
-      "rawLines": 34957,
-      "bytes": 1466977
+      "rawLines": 35065,
+      "bytes": 1472056
     },
     "flutterLib": {
       "files": 35,
@@ -544,8 +544,8 @@
     },
     "tauriClientWithNativeAndTools": {
       "files": 53,
-      "rawLines": 13429,
-      "bytes": 668506
+      "rawLines": 13537,
+      "bytes": 673585
     },
     "files": [
       {
@@ -1006,9 +1006,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/transport.rs",
-        "lines": 745,
-        "bytes": 26913,
-        "sha256": "80146f8b8a180b131253026eb8968440e72984aed9d9e0626cfd31b6b127e944"
+        "lines": 853,
+        "bytes": 31992,
+        "sha256": "313458e5d127ed96ae3853f5f7b73ca9a5f7acb95e0665eeefe21391d680d54d"
       },
       {
         "path": "prototypes/tauri/src/demo/data.ts",
@@ -1366,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7395869619308286,
+  "repositoryReductionFraction": -0.7449614331923364,
   "halfRepositoryAchieved": false
 }

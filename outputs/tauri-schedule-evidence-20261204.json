@@ -1,7 +1,12 @@
 {
   "date": "2026-12-04",
   "baseCommit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
-  "ciForScheduleChanges": null,
+  "ciForScheduleChanges": {
+    "commit": "42b9d0049264d3a04efc0ad432076b201d3b8134",
+    "run": 47269106991,
+    "allFourJobsSuccessful": true,
+    "scope": "Windows build/domain/UI/Rust; Android native regressions/public HTTPS; account/Cookie proofs; iOS build/metadata/install/startup. No authenticated schedule or mobile schedule interaction."
+  },
   "scope": "Built TypeScript frontend in Chrome, anonymous localStorage and mocked native IPC; no authenticated school timetable or native mobile business workflow assertions",
   "localBuildExit": 0,
   "domainTests": 28,
@@ -64,5 +69,14 @@
   "fullMigrationAchieved": false,
   "wholeApplication100xProven": false,
   "halfRepositoryAchieved": false,
-  "allImplicitInvariantsProven": false
+  "allImplicitInvariantsProven": false,
+  "iosRuntime": {
+    "passed": true,
+    "simulator": "23E01F1F-F781-47C0-881E-93F2351AA1E9",
+    "bundle": "cn.neu.portal.desktop",
+    "pid": 20962,
+    "observationSeconds": 8,
+    "screenshotSha256": "edf12b02f9785b6e220832e0e060bcc9edba85cc59ac01dd4ce348c3397c137c",
+    "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+  }
 }
