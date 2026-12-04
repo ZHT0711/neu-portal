@@ -16,12 +16,14 @@
 
 新增测试同时要求：两个响应实际使用一个TCP连接；第二次请求使用第二组UA/Cookie；服务端Set-Cookie不能被共享客户端自动带入下一次请求。该检查不证明真实TLS、所有认证协议或真实校园服务器的状态语义。
 
-最终同服务对照输出 `HTTP_POOL fresh_connections=2 pooled_connections=1 requests_per_case=2 request_identity_isolated=true`。本机 `RUSTFLAGS=-D warnings cargo test --release --features tauri/custom-protocol -- --nocapture` 全部53项通过（exit0），日志 `prototypes/tauri/outputs/http-pool-final-green.log`。每次新建模式与共享池模式都验证两组独立UA/Cookie及无自动Set-Cookie回送。Rust LSP不可用，没有用空诊断替代实际编译。该版本尚待新提交的Android/iOS CI验证；没有以连接数变化推导任何全应用速度倍率。
+最终同服务对照输出 `HTTP_POOL fresh_connections=2 pooled_connections=1 requests_per_case=2 request_identity_isolated=true`。本机 `RUSTFLAGS=-D warnings cargo test --release --features tauri/custom-protocol -- --nocapture` 共54项通过（exit0），日志 `prototypes/tauri/outputs/request-deadline-green.log`；旧HTTP池单独运行记录在`http-pool-final-green.log`为53项。每次新建模式与共享池模式都验证两组独立UA/Cookie及无自动Set-Cookie回送。Rust LSP不可用，没有用空诊断替代实际编译。连接池和planner身份提交`1704e8f`的CI `47273342392`四组已成功；后续绝对deadline修复不包含在该CI中，另待推送验证。没有以连接数变化推导任何全应用速度倍率。
 
-## 另一个源码反例：30秒不是当前请求的绝对截止时间
+## 30秒绝对请求截止：反例及修复范围
 
-`request` 在每个重定向迭代开始时检查 `start.elapsed() > 30s`，每个请求仍可再运行12秒。三次耗时各11秒的响应，在第0、11、22秒均可开始，第三次在33秒完成并返回成功。因此这一检查不能保证整体在30秒结束。首次校园探测/换票还发生在该计时器启动之前。
+旧 `request` 在每个重定向迭代开始时检查 `start.elapsed() > 30s`，每个请求仍可再运行12秒。三个耗时各11秒的响应可在第0、11、22秒开始，第三次在33秒完成并返回成功；此前内部线路探测/换票也在计时器启动之前。这是控制流时间轨迹反例，未运行33秒延迟HTTP服务器。
 
-这是按当前控制流构造的时间轨迹反例，没有运行33秒延迟服务的记录，也没有声称已修复。修改绝对截止时间前须明确是否覆盖探测/换票及失败后的Cookie合并语义；连接复用改动不改变这部分既有行为。
+现对公开 `request` 的完整内部异步操作设置单调绝对30秒deadline，并用 `tokio::time::timeout_at` 包住 `request_inner`：计时覆盖请求内线路探测和换票、重定向、门户回退、响应体读取；超过截止时间会drop/cancel该future，而不是等待当前12秒per-request timeout结束。保留reqwest 12秒每请求上限。`absolute_request_deadline_cancels_the_whole_operation` 用pending future与20ms截止实际断言返回专用超时错误且future drop guard已触发；严格release suite 54项通过。
+
+证据限制：deadline wrapper取消行为已有运行测试，但尚无多跳慢速本机HTTP服务器端到端计时测试；`portal::grades` 等显式调用 `prepare_internal` 再发多个独立request的复合业务事务不共用一个总预算，单次request之外也不作30秒保证。完整性能目标仍未证明。
 
 全应用100×、整库减半、完整迁移和全部隐式不变量的穷尽证明仍未成立。

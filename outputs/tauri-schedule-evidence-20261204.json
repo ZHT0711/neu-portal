@@ -82,8 +82,10 @@
   "plannerTypesAndIdentity": {
     "baseCommit": "019da906f8d773babf81b2c23f5ea97f21b8b81b",
     "ciForChanges": {
-      "notYetCreated": true,
-      "excludedFromCi47270909858": true
+      "commit": "1704e8f9d12b091f26795fc31885962ccf23b177",
+      "run": 47273342392,
+      "allFourJobsSuccessful": true,
+      "scope": "Exact planner identity/type/responsive UI commit; Windows build/domain/full UI/Rust regressions, Android native WebView, iOS compile/link/install/startup, account and Cookie proof. No authenticated schedule business validation."
     },
     "sourceReference": "lib/pages/schedule_page.dart local custom/exam selector and official schedulesite URL",
     "domainRedExit": 1,
@@ -146,10 +148,22 @@
     }
   },
   "latestSourceMetrics": {
-    "rawLines": 35106,
+    "rawLines": 35152,
     "flutterLibRawLines": 14415,
-    "tauriClientWithNativeAndToolsRawLines": 13578,
+    "tauriClientWithNativeAndToolsRawLines": 13624,
     "baselineRawLines": 20095,
     "halfRepositoryAchieved": false
+  },
+  "transportRequestDeadline": {
+    "baseCommit": "1704e8f9d12b091f26795fc31885962ccf23b177",
+    "localReleaseExit": 0,
+    "releaseTests": 54,
+    "rustflags": "-D warnings",
+    "regression": "absolute_request_deadline_cancels_the_whole_operation",
+    "priorControlFlowCounterexample": "Three 11s redirects could finish at 33s; initial internal probe/ticket exchange was outside old timer",
+    "implementation": "30s monotonic tokio timeout_at wraps request_inner including internal preparation, redirects, fallback and body read",
+    "actualSlowHttpChainRun": false,
+    "scopeLimit": "One transport::request only; compound portal operations making multiple requests and external prepare_internal calls do not share one deadline",
+    "ci": "not included in 47273342392; wait for next commit CI"
   }
 }

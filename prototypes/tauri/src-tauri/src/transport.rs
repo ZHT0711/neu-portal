@@ -430,6 +430,15 @@ fn direct_cookie_header(state: &StoredState, url: &Url) -> Option<String> {
     cookie_header_for_url(state, url)
 }
 
+async fn with_request_deadline<T>(
+    deadline: Instant,
+    operation: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::time::timeout_at(tokio::time::Instant::from_std(deadline), operation)
+        .await
+        .map_err(|_| "请求总耗时超过30秒".to_string())?
+}
+
 pub async fn request(
     state: &mut StoredState,
     method: &str,
@@ -441,6 +450,22 @@ pub async fn request(
     if crate::offline_smoke_enabled() {
         return Err("离线 smoke 已禁用网络请求".into());
     }
+    let deadline = Instant::now() + Duration::from_secs(30);
+    with_request_deadline(
+        deadline,
+        request_inner(state, method, raw_url, body, content_type, referer),
+    )
+    .await
+}
+
+async fn request_inner(
+    state: &mut StoredState,
+    method: &str,
+    raw_url: &str,
+    body: Option<&str>,
+    content_type: Option<&str>,
+    referer: Option<&str>,
+) -> Result<Document, String> {
     let original = Url::parse(raw_url).map_err(|_| "目标地址无效")?;
     if !authorized(&original) {
         return Err("拒绝向未授权的校园或学习平台发送Cookie".into());
@@ -459,7 +484,6 @@ pub async fn request(
         original.clone()
     };
     let client = client()?;
-    let start = Instant::now();
     let mut current_method = Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
     let mut current_body = body.map(str::to_owned);
     let mut current_content_type = content_type.map(str::to_owned);
@@ -467,9 +491,6 @@ pub async fn request(
     let mut gateway_retry = false;
 
     for _ in 0..10 {
-        if start.elapsed() > Duration::from_secs(30) {
-            return Err("请求总耗时超过30秒".into());
-        }
         if !authorized(&current) {
             return Err("重定向目标不受信任，已停止".into());
         }
@@ -845,6 +866,31 @@ mod tests {
         );
         println!("HTTP_POOL fresh_connections={fresh_connections} pooled_connections={pooled_connections} requests_per_case=2 request_identity_isolated=true");
     }
+    #[test]
+    fn absolute_request_deadline_cancels_the_whole_operation() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct DropFlag<'a>(&'a AtomicBool);
+        impl Drop for DropFlag<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let cancelled = AtomicBool::new(false);
+        let pending = async {
+            let _guard = DropFlag(&cancelled);
+            std::future::pending::<Result<(), String>>().await
+        };
+        let result = tauri::async_runtime::block_on(with_request_deadline(
+            Instant::now() + Duration::from_millis(20),
+            pending,
+        ));
+        assert_eq!(result, Err("请求总耗时超过30秒".into()));
+        assert!(
+            cancelled.load(Ordering::SeqCst),
+            "deadline must cancel the pending request future"
+        );
+    }
+
     #[test]
     fn secure_session_is_independent_of_network_probe_age() {
         let state = StoredState::default();
