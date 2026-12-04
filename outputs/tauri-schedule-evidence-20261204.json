@@ -149,9 +149,9 @@
     }
   },
   "latestSourceMetrics": {
-    "rawLines": 35334,
+    "rawLines": 35474,
     "flutterLibRawLines": 14415,
-    "tauriClientWithNativeAndToolsRawLines": 13806,
+    "tauriClientWithNativeAndToolsRawLines": 13946,
     "baselineRawLines": 20095,
     "halfRepositoryAchieved": false
   },
@@ -291,6 +291,18 @@
       "prototypes/tauri/outputs/schedule-details-1280.png"
     ],
     "scope": "Chrome and mocked IPC only. Exact duplicate-course selection, bounded conflict lanes, native button Enter/Space activation and focus preservation, persistent service shortcuts. No real campus authentication or mobile schedule business verification.",
-    "ci": null
+    "ci": { "commit": "7bd05615d4e6f79faf8e0c86abfaa5b31038025c", "run": 47333290573, "allFourJobsSuccessful": true, "iosScreenshotBlank": true, "iosScope": "Old gate checked PID only; success did not assert frontend readiness" }
+  },
+  "iosStartupGate": {
+    "counterexampleRun": 47333290573,
+    "blankFrameRedExit": 1,
+    "priorRenderedFrameGreenExit": 0,
+    "blankContrastingFraction": 0.0,
+    "renderedContrastingFraction": 0.05707466556662149,
+    "checks": ["fixed opt-in DOM readiness diagnostics without page text", "bounded wait for readiness", "nonblank content excluding system bars", "same PID after readiness", "WebKit logs on failure"],
+    "swiftSyntaxParseExit": 0,
+    "bashSyntaxExit": 0,
+    "ci": null,
+    "scope": "Local actual PNG counterexample/control; macOS native compile and runtime still pending"
   }
 }

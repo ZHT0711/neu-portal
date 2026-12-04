@@ -51,6 +51,6 @@ PowerShell 请用 `$env:NEU_PREVIEW_URL = 'http://127.0.0.1:1422'` 设置环境�
 
 `tools/smoke-native.cjs` 和 `tools/smoke-session.cjs` 使用实际 Windows 原生窗口及合成会话；必须使用隔离测试 identifier/数据目录，不能对已有真实会话运行。后者还需 debug 构建的 `NEU_TAURI_OFFLINE_SMOKE=1` 网络隔离开关。
 
-`NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh` 安装 Android APK，运行原生 WebView 拦截夹具与独立 Rust 公开 HTTPS 请求；脚本只接受明确指定的隔离模拟器。`tools/run-ios-smoke.sh` 在一次性 macOS CI runner 创建新模拟器，验证安装、启动、短时进程存活并保存截图，结束删除该模拟器。
+`NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh` 安装 Android APK，运行原生 WebView 拦截夹具与独立 Rust 公开 HTTPS 请求；脚本只接受明确指定的隔离模拟器。`tools/run-ios-smoke.sh` 在一次性 macOS CI runner 创建新模拟器，验证安装、稳定进程、主页面 DOM 就绪和非空白截图，结束删除该模拟器。就绪诊断仅在测试进程显式设置 `NEU_IOS_STARTUP_DIAGNOSTICS=1` 时执行固定 DOM 检查，不记录页面文本或凭据。截图检查只排除空白画面，不代替业务操作验收。
 
 CI 在 `.github/workflows/tauri-parity.yml`。验证范围、产物哈希和已发现反例见根目录 `outputs/tauri-mobile-webview-20261204.md`、`outputs/tauri-invariants-20261203.md`。本目录 `outputs/` 保存本地日志，不纳入源码。共享采集脚本改动也会触发 Tauri CI；CG 和学习通专用扩展保留在本子工程中。

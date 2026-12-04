@@ -119,6 +119,9 @@ private final class SessionLoginController: UIViewController {
   private let keychainAccount = "encrypted-session-v1"
 
   public override func load(webview: WKWebView) {
+    if ProcessInfo.processInfo.environment["NEU_IOS_STARTUP_DIAGNOSTICS"] == "1" {
+      recordStartup(webview: webview, remaining: 30)
+    }
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: keychainService,
@@ -136,6 +139,31 @@ private final class SessionLoginController: UIViewController {
           let object = try? JSONSerialization.jsonObject(with: sessionData) as? [String: Any],
           let cookies = object["cookies"] as? [[String: Any]] else { return }
     setCookies(cookies.compactMap(makeCookie), in: webview.configuration.websiteDataStore.httpCookieStore) {}
+  }
+
+  // Opt-in, fixed diagnostics for the disposable simulator. No page content or
+  // credentials are recorded, and callers cannot provide a script.
+  private func recordStartup(webview: WKWebView, remaining: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak webview] in
+      guard let self = self, let webview = webview else { return }
+      webview.evaluateJavaScript("""
+        ({ ready: document.readyState === 'complete' && !!document.querySelector('.app-shell .main-content h1') && !!document.querySelector('.topbar input'),
+           documentState: document.readyState, appChildren: document.getElementById('app')?.childElementCount || 0,
+           mainPresent: !!document.querySelector('.main-content'), protocol: location.protocol })
+        """) { value, error in
+          var report = value as? [String: Any] ?? [:]
+          report["ready"] = (report["ready"] as? Bool ?? false) && error == nil
+          report["evaluationError"] = error != nil
+          report["attempt"] = 31 - remaining
+          if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) {
+            let path = FileManager.default.temporaryDirectory.appendingPathComponent("neu-startup-diagnostics.json")
+            try? data.write(to: path, options: .atomic)
+          }
+          if report["ready"] as? Bool != true && remaining > 1 {
+            self.recordStartup(webview: webview, remaining: remaining - 1)
+          }
+      }
+    }
   }
 
   @objc public func systemAccent(_ invoke: Invoke) {

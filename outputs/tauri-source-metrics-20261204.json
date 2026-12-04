@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e",
+  "headAtMeasurement": "7bd05615d4e6f79faf8e0c86abfaa5b31038025c",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -533,9 +533,9 @@
   "current": {
     "ref": "working-tree",
     "repository": {
-      "files": 136,
-      "rawLines": 35334,
-      "bytes": 1497028
+      "files": 137,
+      "rawLines": 35474,
+      "bytes": 1504001
     },
     "flutterLib": {
       "files": 35,
@@ -543,9 +543,9 @@
       "bytes": 526367
     },
     "tauriClientWithNativeAndTools": {
-      "files": 53,
-      "rawLines": 13806,
-      "bytes": 698557
+      "files": 54,
+      "rawLines": 13946,
+      "bytes": 705530
     },
     "files": [
       {
@@ -940,9 +940,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/ios/Sources/SessionCookiesPlugin.swift",
-        "lines": 510,
-        "bytes": 22567,
-        "sha256": "75a4663fc7da64592562340391b8acc73c2fe161939308c18d65de59463ebe2f"
+        "lines": 538,
+        "bytes": 24206,
+        "sha256": "e93e40d9aef97e317d2b322a3f0530fd9b222c045f1af010673cae9b4777cd39"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/android_tls.rs",
@@ -1089,6 +1089,12 @@
         "sha256": "84d5997030e261f823b1e27c3b229aa59152b79b79d69fbbf7861eabced01cd5"
       },
       {
+        "path": "prototypes/tauri/tools/check-startup-image.py",
+        "lines": 87,
+        "bytes": 3719,
+        "sha256": "ba9d687f16e30bfd49373117e406bc590dd2844fbeae4ef75700a23f1de059ee"
+      },
+      {
         "path": "prototypes/tauri/tools/measure-source.py",
         "lines": 52,
         "bytes": 2769,
@@ -1114,9 +1120,9 @@
       },
       {
         "path": "prototypes/tauri/tools/run-ios-smoke.sh",
-        "lines": 74,
-        "bytes": 4166,
-        "sha256": "5efb7e14d40dc2fb0c1b19a91f92fac890242347f222a1f3859b69252d4fd34f"
+        "lines": 99,
+        "bytes": 5781,
+        "sha256": "dd491bfe1beed4e53e03696414ed533502cc3f85b1351011c037df520f30ae9b"
       },
       {
         "path": "prototypes/tauri/tools/run-mobile-smoke.sh",
@@ -1366,6 +1372,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7583478477233143,
+  "repositoryReductionFraction": -0.7653147549141577,
   "halfRepositoryAchieved": false
 }
