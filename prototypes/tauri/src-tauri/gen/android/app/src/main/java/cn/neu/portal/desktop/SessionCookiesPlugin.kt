@@ -2,6 +2,11 @@ package cn.neu.portal.desktop
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.os.Handler
@@ -16,6 +21,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.Toast
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -54,6 +61,7 @@ class SessionCookiesPlugin(
   private var loginWebView: WebView? = null
   private var serviceDialog: Dialog? = null
   private var serviceWebView: WebView? = null
+  private val toolbarHeight: Int get() = (48 * activity.resources.displayMetrics.density).toInt()
 
   private external fun initializeTls(context: android.content.Context)
 
@@ -100,7 +108,7 @@ class SessionCookiesPlugin(
           LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
-            addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52))
+            addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, toolbarHeight))
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
           }
         val dialog =
@@ -144,20 +152,52 @@ class SessionCookiesPlugin(
           }
         }
         val close = Button(activity).apply { text = "返回智慧东大 · $title" }
-        val back = Button(activity).apply { text = "‹"; isEnabled = false }
-        val forward = Button(activity).apply { text = "›"; isEnabled = false }
-        val reload = Button(activity).apply { text = "↻" }
+        val back = Button(activity).apply { text = "‹"; contentDescription = "后退"; isEnabled = false }
+        val forward = Button(activity).apply { text = "›"; contentDescription = "前进"; isEnabled = false }
+        val reload = Button(activity).apply { text = "↻"; contentDescription = "重新加载" }
+        val more = Button(activity).apply { text = "⋯"; contentDescription = "浏览器工具" }
+        val mobileUserAgent = webView.settings.userAgentString
+        var desktopMode = false
+        more.setOnClickListener {
+          PopupMenu(activity, more).apply {
+            menu.add(0, 1, 0, "桌面版网站").apply { isCheckable = true; isChecked = desktopMode }
+            menu.add(0, 2, 1, "复制链接")
+            menu.add(0, 3, 2, "用系统浏览器打开")
+            setOnMenuItemClickListener { item ->
+              val current = webView.url
+              if (serviceWebView !== webView || current == null || !isAllowedServiceUrl(current)) return@setOnMenuItemClickListener false
+              when (item.itemId) {
+                1 -> {
+                  desktopMode = !desktopMode
+                  webView.settings.userAgentString = if (desktopMode) "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" else mobileUserAgent
+                  webView.reload()
+                }
+                2 -> {
+                  (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("校园服务链接", current))
+                  Toast.makeText(activity, "链接已复制", Toast.LENGTH_SHORT).show()
+                }
+                3 -> {
+                  try { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                  catch (_: Exception) { Toast.makeText(activity, "无法打开系统浏览器", Toast.LENGTH_SHORT).show() }
+                }
+                else -> return@setOnMenuItemClickListener false
+              }
+              true
+            }
+          }.show()
+        }
         val controls = LinearLayout(activity).apply {
           orientation = LinearLayout.HORIZONTAL
-          addView(close, LinearLayout.LayoutParams(0, 52, 4f))
-          addView(back, LinearLayout.LayoutParams(0, 52, 1f))
-          addView(forward, LinearLayout.LayoutParams(0, 52, 1f))
-          addView(reload, LinearLayout.LayoutParams(0, 52, 1f))
+          addView(close, LinearLayout.LayoutParams(0, toolbarHeight, 4f))
+          addView(back, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
+          addView(forward, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
+          addView(reload, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
+          addView(more, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
         }
         val layout = LinearLayout(activity).apply {
           orientation = LinearLayout.VERTICAL
           setBackgroundColor(Color.WHITE)
-          addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52))
+          addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, toolbarHeight))
           addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val dialog = object : Dialog(activity) {

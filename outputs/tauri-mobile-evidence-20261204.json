@@ -6,9 +6,15 @@
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "ced9684a3d0807ad7fe0e516665046f879063704fd4c2dbc64e0f56d086c9993",
+    "installedApkSha256": "b1b81271b82d1712b7947ba9bab9c904470cb201455ebd2f8bbcd3790ebc886b",
     "browser": "133.0.6943.137",
+    "nativeToolbar": {
+      "densityDpi": 420,
+      "buttonHeightPx": 126
+    },
     "interceptedRequests": [
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
@@ -40,14 +46,16 @@
       "closed service rejected",
       "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP",
       "logout clears uncaptured native webpage Cookies",
-      "native WebVPN selection and direct unwrapping preserve query and fragment"
+      "native WebVPN selection and direct unwrapping preserve query and fragment",
+      "native UA toggle updates navigator and request headers, restores device UA, retains Cookies",
+      "native copy action pastes current URL through emulator clipboard"
     ]
   },
   "network": {
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 930,
+    "elapsedMs": 1103,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
   "strictAndroidCliBuildPassed": true,
@@ -67,24 +75,24 @@
     "scope": "Android36 installed debug APK NetworkSecurityPolicy query plus release merged manifest check; no real legacy campus server request"
   },
   "ios": {
-    "commit": "97b369921d0b0a0f0b927788f5fe5a1351221634",
-    "ci": 47256349279,
+    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
+    "ci": 47263416268,
     "buildSucceeded": true,
     "runtime": {
       "passed": true,
-      "simulator": "19F09E95-A66B-449A-B487-3353698EF82E",
+      "simulator": "932012B3-3EB3-43A9-AEDB-476331ACE6F1",
       "bundle": "cn.neu.portal.desktop",
-      "pid": 12904,
+      "pid": 22124,
       "observationSeconds": 8,
-      "screenshotSha256": "331502d4b75c8f47f46a1bf963c8a29cca79405e1832a263542f16c1d0d9748d",
+      "screenshotSha256": "9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df",
       "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
     }
   },
   "windows": {
-    "commit": "8a2ae993c3124b3e00e77841e15cef6e946ae2ac",
-    "ci": 47257519693,
-    "job": 144788468880,
-    "rustReleaseTests": 46,
+    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
+    "ci": 47263416268,
+    "job": 144808940329,
+    "rustReleaseTests": 51,
     "domainTests": 28,
     "uiSmokePassed": true
   },
@@ -137,5 +145,28 @@
     "realSchoolExchangeTested": false,
     "iosBusinessRuntimeTested": false,
     "scope": "Android36 intercepted pages, shared route helpers, no school credentials or proof of all network transitions"
+  },
+  "lastValidatedBaseCi": {
+    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
+    "ci": 47263416268,
+    "allFourJobsSuccessful": true,
+    "includesNewMenuAndIosOverlay": false
+  },
+  "mobileTools": {
+    "androidRuntimePassed": true,
+    "androidNativeMenuActionsTested": [
+      "Desktop/mobile UA updates navigator and document request headers",
+      "Device default UA restored",
+      "Synthetic Cookies retained through both switches",
+      "Native copy followed by real paste of current URL",
+      "48dp control height at 420dpi measures 126px"
+    ],
+    "externalBrowserOsDispatchTested": false,
+    "iosSwiftSyntaxParsed": true,
+    "iosNewCodeCompiled": false,
+    "iosMetadataSourceParsed": true,
+    "iosBuiltMetadataVerified": false,
+    "iosToolsRuntimeTested": false,
+    "scope": "Isolated Android36 native controls and intercepted pages; iOS requires new CI compile/metadata verification and separate real business interaction tests"
   }
 }

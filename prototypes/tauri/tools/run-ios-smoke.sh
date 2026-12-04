@@ -32,6 +32,22 @@ app=$(find src-tauri/gen/apple/build -type d -name '*.app' -path '*-sim/*' -prin
 [[ -n "$app" ]] || { echo 'No simulator app build found' >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 [[ "$bundle" == cn.neu.portal.desktop ]] || { echo 'Unexpected bundle identifier' >&2; exit 1; }
+# Check the built bundle, since a valid source plist does not prove Xcode merged it.
+python3 - "$app/Info.plist" <<'PY'
+import json, plistlib, sys
+from pathlib import Path
+with open(sys.argv[1], 'rb') as stream:
+    info = plistlib.load(stream)
+web_http = info.get('NSAppTransportSecurity', {}).get('NSAllowsArbitraryLoadsInWebContent')
+assert web_http is True, 'Built iOS app lost legacy WebView HTTP compatibility'
+usage = {key: info.get(key) for key in (
+    'NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSLocationWhenInUseUsageDescription')}
+assert all(isinstance(text, str) and text.strip() for text in usage.values()), 'Built app lost web permission usage descriptions'
+result = dict(passed=True, webContentHttpAllowed=web_http, usageDescriptions=usage,
+              scope='Built Info.plist metadata only; no permission grant or campus HTTP runtime assertion')
+Path('outputs/ios-web-policy.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+print(json.dumps(result, ensure_ascii=False))
+PY
 xcrun simctl install "$simulator" "$app"
 xcrun simctl launch "$simulator" "$bundle" | tee outputs/ios-first-launch.log
 sleep 8

@@ -30,11 +30,23 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     }
   }
   let blocked = 0, calendarSeen = 0, releaseCalendar, holdCalendar = false;
-  const requests = [];
+  const requests = [], documentUserAgents = [];
+  const tapNative = (pattern, description) => {
+    shell('uiautomator', 'dump', '/sdcard/neu-mobile-smoke.xml');
+    const xmlFile = path.join(output, 'mobile-native-controls.xml');
+    execFileSync(adb, ['-s', serial, 'pull', '/sdcard/neu-mobile-smoke.xml', xmlFile], { stdio: 'ignore', timeout: 10_000 });
+    const node = fs.readFileSync(xmlFile, 'utf8').match(/<node\b[^>]*>/g)?.find(node => pattern.test(node));
+    assert.ok(node, description);
+    const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    assert.ok(bounds);
+    shell('input', 'tap', String(Math.floor((+bounds[1] + +bounds[3]) / 2)), String(Math.floor((+bounds[2] + +bounds[4]) / 2)));
+    return { width: +bounds[3] - +bounds[1], height: +bounds[4] - +bounds[2] };
+  };
   for (const context of browser.contexts()) {
     await context.route(/^https?:\/\/(?!tauri\.localhost|localhost)/, async route => {
       const url = new URL(route.request().url());
       requests.push(url.origin + url.pathname);
+      if (route.request().isNavigationRequest()) documentUserAgents.push(route.request().headers()['user-agent']);
       if (!['jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com', 'webvpn.neu.edu.cn'].includes(url.host)) { blocked++; await route.abort(); return; }
       if (url.pathname.endsWith('schoolCalendars.do')) {
         calendarSeen++;
@@ -69,17 +81,43 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   });
   assert.ok(arbitraryScriptDenied, 'private native evaluation is not a public script command');
 
+  // Change UA through the actual native menu and verify both the document and
+  // outgoing navigation header; the authenticated Cookie store must survive.
+  const mobileAgent = await service.evaluate(() => {
+    document.cookie = 'NEU_SMOKE_UA=synthetic; Secure; SameSite=Lax; Path=/';
+    return navigator.userAgent;
+  });
+  assert.match(mobileAgent, /Android.*Mobile/);
+  const toolBounds = tapNative(/content-desc="浏览器工具"/, 'native browser tools exists');
+  const densityReport = shell('wm', 'density');
+  const density = Number(densityReport.match(/Override density: (\d+)/)?.[1] || densityReport.match(/Physical density: (\d+)/)?.[1]);
+  assert.ok(density > 0);
+  assert.ok(toolBounds.height >= Math.floor(48 * density / 160), 'native toolbar uses a 48dp touch height at device density');
+  const desktopLoaded = service.waitForEvent('domcontentloaded');
+  tapNative(/text="桌面版网站"/, 'desktop mode menu exists');
+  await desktopLoaded;
+  assert.match(await service.evaluate(() => navigator.userAgent), /Windows NT/);
+  assert.match(documentUserAgents.at(-1), /Windows NT/);
+  assert.ok(await service.evaluate(() => document.cookie.includes('NEU_SMOKE_UA=synthetic')));
+  tapNative(/content-desc="浏览器工具"/, 'native tools can reopen');
+  const mobileLoaded = service.waitForEvent('domcontentloaded');
+  tapNative(/text="桌面版网站"/, 'desktop mode can be turned off');
+  await mobileLoaded;
+  assert.equal(await service.evaluate(() => navigator.userAgent), mobileAgent, 'restore actual device UA');
+  assert.equal(documentUserAgents.at(-1), mobileAgent, 'restore outgoing device UA');
+  assert.ok(await service.evaluate(() => document.cookie.includes('NEU_SMOKE_UA=synthetic')));
+  await service.evaluate(() => { document.cookie = 'NEU_SMOKE_UA=; Max-Age=0; Secure; Path=/'; });
+  tapNative(/content-desc="浏览器工具"/, 'copy action is available in native menu');
+  tapNative(/text="复制链接"/, 'native copy action exists');
+  await service.evaluate(() => {
+    const field = document.createElement('textarea'); field.id = 'clipboard-fixture'; document.body.append(field); field.focus();
+  });
+  await service.locator('#clipboard-fixture').press('Control+V'); // Paste from emulator clipboard only.
+  await service.waitForFunction(() => document.querySelector('#clipboard-fixture').value === location.href);
+
   // Return through the actual Android native control. The authenticated document
   // must survive while the user starts fixed-script sync from the app.
-  shell('uiautomator', 'dump', '/sdcard/neu-mobile-smoke.xml');
-  const xmlFile = path.join(output, 'mobile-native-controls.xml');
-  execFileSync(adb, ['-s', serial, 'pull', '/sdcard/neu-mobile-smoke.xml', xmlFile], { stdio: 'ignore', timeout: 10_000 });
-  const xml = fs.readFileSync(xmlFile, 'utf8');
-  const node = xml.match(/<node\b[^>]*text="返回智慧东大[^>]*>/)?.[0];
-  assert.ok(node, 'native return control exists');
-  const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-  assert.ok(bounds);
-  shell('input', 'tap', String(Math.floor((+bounds[1] + +bounds[3]) / 2)), String(Math.floor((+bounds[2] + +bounds[4]) / 2)));
+  tapNative(/text="返回智慧东大/, 'native return control exists');
   const report = await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('collect_browser_data', { label, target: 'grades', args: {} }), label);
   assert.equal(report.semesters[0].code, 'fixture-term');
   assert.equal(report.semesters[0].response.data[0].score, 93);
@@ -209,8 +247,8 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   const result = {
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
-    browser: browser.version(), interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment'],
+    browser: browser.version(), nativeToolbar: { densityDpi: density, buttonHeightPx: toolBounds.height }, interceptedRequests: requests, blockedOtherRequests: blocked,
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment', 'native UA toggle updates navigator and request headers, restores device UA, retains Cookies', 'native copy action pastes current URL through emulator clipboard'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));

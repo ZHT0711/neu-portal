@@ -5,7 +5,7 @@
 ## 本机产物与结果
 
 - Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
-- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，402,076,264 bytes，SHA-256 `CED9684A3D0807AD7FE0E516665046F879063704FD4C2DBC64E0F56D086C9993`。安装后的`base.apk`哈希与该构建一致。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，402,076,264 bytes，SHA-256 `B1B81271B82D1712B7947BA9BAB9C904470CB201455EBD2F8BBCD3790EBC886B`。安装后的`base.apk`哈希与该构建一致。
 - 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
 - Windows严格release回归现为51项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
 
@@ -21,7 +21,7 @@
 
 修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
 
-同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时930 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,103 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
 
 ## 复现与证据
 
@@ -59,13 +59,27 @@ Flutter 的 `clearWebViewCookies` 清空应用 WebView 的整个 Cookie 存储�
 
 ## Rust传输与换票策略对齐
 
-接续检查复现旧请求层误拒教务HTTP、放行CAS任意TLS端口、换票重定向允许HTTP三例。现请求层复用导航白名单，换票检查完整URL，WebVPN编码前校验原始目标并保证已编码URL幂等。当前上文APK完整移动回归exit0、独立HTTPS成功；严格Windows50项通过。详细红/绿记录见`tauri-transport-policy-20261204.md`；真实校园换票、浏览器所选线路集成仍未完成。
+接续检查复现旧请求层误拒教务HTTP、放行CAS任意TLS端口、换票重定向允许HTTP三例。现请求层复用导航白名单，换票检查完整URL，WebVPN编码前校验原始目标并保证已编码URL幂等。请求策略阶段的APK完整移动回归exit0、独立HTTPS成功；当时严格Windows50项通过。详细红/绿记录见`tauri-transport-policy-20261204.md`；当时浏览器所选线路尚未集成，现状见下一节；真实校园换票仍未完成验证。
 
 ## 浏览器实际线路接入
 
 此前桌面/移动`open_service`直接打开传入地址，所选线路没有应用到业务WebView。现二者共用`prepare_service_destination`：在会话串行锁内准备目标，按direct/webvpn/auto选择线路，解开之前保存的标准Wengine URL，保持query/fragment；CAS与非校园学习平台保持直连。auto模式在有应用Cookie的非门户校园目标上复用30秒探测结果或重新探测；无应用会话时auto允许站点显示自身登录，显式WebVPN可打开网关登录。可用CAS需换票时通过受约束的换票流程，新票据在业务窗口打开前恢复；版本变化取消打开，不跨await持有同步写锁。离线smoke显式拒绝换票网络。
 
 Android实际页面夹具新增验证：选择WebVPN后打开`https://webvpn.neu.edu.cn/http/<cipher>/path?q=fixture#route`，再选择direct并传入同一网关URL，页面实际变为`http://jwxt.neu.edu.cn/path?q=fixture#route`。完整脚本与独立HTTPS通过；纯函数覆盖三种模式、auto门户例外、旧IP端口、非校园平台、无效编码拒绝，严格Windows51项通过。最终日志为`browser-route-final-build.log/.err`、`browser-route-mobile-smoke.log`和`browser-route-windows-tests.log`。这些不证明真实校园换票、全部网络变化、iOS业务或发行运行。
+
+## 移动浏览器工具与iOS配置接入
+
+Android/iOS原生服务窗口新增工具菜单：桌面版切换、复制当前链接、用系统浏览器打开。菜单只使用当前WebView地址且再次校验服务白名单，不增加公共任意脚本或URL分派命令。Android恢复手机模式时使用创建WebView时的真实设备UA；iOS恢复时清customUserAgent，保留系统WKWebView默认UA。切换只改变UA并刷新，不重建或清Cookie存储。
+
+Android36完整回归实际点击菜单：navigator.userAgent与后续导航请求User-Agent同时切到桌面，再恢复为Android16/WebView133的原始字符串；两次均保留合成Cookie。复制通过WebView的实际粘贴操作读取当前完整地址。首轮测试使用adb input keycombination未注入有效粘贴，改用CDP键盘Control+V后完整重跑通过，不以无断言的UI点击替代复制结果。只访问隔离模拟器剪贴板，不触碰Windows剪贴板。另修复原工具栏52px误作dp：现48dp，在420dpi模拟器实测126px。
+
+源iOS overlay复制原Flutter的WebContent HTTP例外及camera/mic/location用途说明，使用bundle.iOS.infoPlist接入，安装脚本检查最终app/Info.plist是否合并，输出ios-web-policy.json。当前仅源plist解析、tauri info配置检查、bash语法和Swift语法检查通过；新Swift代码必须经过macOS CI类型检查/链接，新metadata还未有构建产物验证。即使metadata检查成功，也不代表权限授权、旧校园HTTP或工具菜单已在iOS实际运行。
+
+本轮本机日志：native-tools-final-build.log/.err、native-tools-mobile-smoke.log（exit0）、native-tools-windows-tests.log。APK哈希见上文。Android/iOS系统外部浏览器的实际OS分派尚未断言，iOS工具菜单业务操作未测。
+
+## 最新已完成的云端基线
+
+提交755c7c649ecf7e0cbe1388de5983e328423121c1的[CI 47263416268](https://github.com/ZHT0711/neu-portal/actions/runs/47263416268)已完成，Windows、Android、账号/Cookie模型和iOS四job全部成功。新iOS启动证据：一次性模拟器932012B3-3EB3-43A9-AEDB-476331ACE6F1，PID22124在8秒前后相同，截图SHA-256为9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df，下载检查主界面/中文/底栏可见。此已完成基线包含退出/传输/线路修复，但不包含本节新增工具菜单和iOS overlay，后者须由新提交CI独立验证。
 
 ## 范围限制
 

@@ -47,7 +47,7 @@
 | I-22 | 同平台的增量学习报告只替换成功课程，失败或未刷新课程要保留旧结果 | `mergeLearningReport`、Rust learning merge、domain tests 覆盖空课程、重复任务、失败批次 | 检查通过（夹具） |
 | I-23 | CG 完成状态必须同时满足题目数和每题测试状态，不能以单个“完全正确”文本误判 | `cgProblemStatus`、`cgAssignmentProgress` 明确 expectedCount/loaded/needsWork；domain tests 覆盖部分正确、缺题、评测中 | 检查通过 |
 | I-24 | 卡务金额、月份、流水页数和重复页必须安全解析 | `card.ts` 与 Rust card bridge 校验金额、YYYY-MM、最多十页和重复页；domain tests 覆盖 mask/非法金额/闰月/重复页 | 检查通过（夹具） |
-| I-25 | Flutter浏览器的后退/前进/刷新/UA/复制/外部打开/权限/新窗口等迁移后仍可用 | Windows隔离smoke验证工具栏后退/前进/刷新/复制/关闭；Android 36验证原生返回、系统Back及固定成绩采集。UA、系统外部浏览器、权限、新窗口、HTTP/HTTPS过渡和iOS运行仍未逐项验证 | 部分验证（桌面/Android所列操作） |
+| I-25 | Flutter浏览器的后退/前进/刷新/UA/复制/外部打开/权限/新窗口等迁移后仍可用 | Windows隔离smoke验证工具栏后退/前进/刷新/复制/关闭；Android 36验证原生返回、系统Back、固定成绩采集、UA双向切换的实际导航请求头/Cookie保留以及复制后的真实粘贴；移动原生工具菜单已实现。系统外部浏览器分派、权限、新窗口、HTTP/HTTPS过渡和iOS业务运行仍未逐项验证 | 部分验证（桌面/Android所列操作） |
 | I-38 | 移动原生业务页返回应用后，固定采集器仍能访问刚认证的文档 | 旧实现反例：`service-native`不属于Tauri窗口注册表，统一采集入口直接报关闭；原生返回控件还会丢失WebView。现按平台获取业务URL、仅内部调用原生执行固定脚本；Android/iOS保留返回后的文档。Android 36实际点击返回、Rust固定成绩脚本、异步回调完整通过 | 反例已找到并修复；Android夹具验证；iOS运行未验证 |
 | I-39 | 替换/关闭原生服务页后，旧页面不能继续产生可接受报告，并应释放WebView资源 | Android显式销毁旧WebView、清理引用；原生回调检查对象身份；Rust每label取消/页面token检查。Android smoke在同URL替换时拒绝旧延迟报告，CDP确认旧目标关闭；系统Back先处理文档历史，再隐藏保留末页以便同步 | Android运行夹具检查；不等于所有平台生命周期形式化证明 |
 
@@ -62,6 +62,14 @@
 | I-44 | Rust请求、浏览器导航与WebVPN换票必须共同拒绝认证降级、userinfo和任意端口，不能误拒目录HTTP | 三个实际失败断言：旧请求层拒绝`http://jwxt.neu.edu.cn/`，允许`https://pass.neu.edu.cn:4443/`，旧换票host条件允许`http://pass.neu.edu.cn/tpass/login`。请求层现复用导航白名单，换票同时检查完整URL策略，编码前检查原始目标且已编码URL幂等。严格Windows50项及Android完整smoke通过，详见`tauri-transport-policy-20261204.md` | 反例已找到并修复；无真实校园换票或形式化HTTP栈证明 |
 
 | I-45 | 浏览器应采用用户选择的线路，切回直连不应继续访问旧网关URL | 旧desktop/mobile open_service只使用传入URL，线路设置未进入打开流程。现共用prepare_service_destination及CFB解包/路由，SESSION_OPERATIONS串行并校验revision；新票据在打开前恢复。Android夹具实际验证WebVPN目的URL和直连还原及query/fragment；纯函数覆盖auto门户例外、标准旧IP端口、非校园平台不包网关、非法编码拒绝 | 原缺口已实现；Android运行/纯函数回归通过；真实换票、设备网络变化和iOS业务未验 |
+
+## 补充：移动浏览器状态与平台配置
+
+| ID | 不变量 | 证据或反例 | 状态 |
+| --- | --- | --- | --- |
+| I-46 | 切换桌面/手机UA应同时改变页面报告和后续导航请求头；恢复手机模式应使用设备原始UA，并保留认证Cookie | Android36实际点击原生菜单，验证navigator.userAgent和截获的顶层请求User-Agent均变更为桌面UA，再恢复为原始Android16/WebView133 UA；合成Cookie双向切换后保留。iOS桌面customUserAgent/手机nil的实现待云端编译及业务操作验证 | Android列明夹具通过；不是所有站点或所有平台的形式证明 |
+| I-47 | 原生浏览器的触摸控件尺寸不能把dp误当物理像素 | 旧Android工具栏52px在420dpi对应19.81dp，低于48dp；现按屏幕density换算。Android36 UI层级实际量得126px，420dpi对应48dp；原生菜单复制后通过WebView粘贴读到当前完整URL | 尺寸反例已修复；单设备密度的实际运行回归；其它密度/大字仍需扩展 |
+| I-48 | iOS生成工程后不能丢失原版WebView HTTP策略和系统权限用途说明 | Flutter Info.plist有WebContent HTTP例外及camera/mic/location说明，迁移工程此前未接该overlay。新增持久化ios/Info.plist并通过bundle.iOS.infoPlist合并，安装脚本对最终app/Info.plist逐项检查并记录ios-web-policy.json | 源plist解析、配置及shell语法通过；新产物合并和实际HTTP/权限运行尚未验证 |
 
 ## 4. 领域模型与 UI 状态
 
@@ -83,7 +91,7 @@
 ## 5. 已发现的明确反例/不可声称项
 
 1. **整体 100 倍性能没有成立。** 最新 12,062 项 Chromium 真 DOM 基准（1280×900）挂载 787.609 ms、54 项挂载、热搜 dispatch 中位数 0.4 ms、dispatch-to-two-RAF 中位数 27.2 ms/p95 36.7 ms；纯搜索 no-match 短查询索引约 0.9 μs 对完整扫描约 20.96 ms，但这是领域微基准，不能推出全应用 100 倍。与上一回合类似负载数据有波动，不构成稳定的 100× 证明。
-2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明、Android策略与退出回归后的工作树34,699行，Flutter `lib`为14,415行，Tauri含原生/工具13,171行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净减少87行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
+2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明、Android策略与退出回归后的工作树34,830行，Flutter `lib`为14,415行，Tauri含原生/工具13,302行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净增加44行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
 3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。提交5af371a的iOS simulator完整编译/链接通过；提交97b3699的fresh simulator安装、启动、8秒进程存活和主界面截图已通过，仍不证明真实校园业务；不能据此声称移动SSO持久化始终有效。
 4. **浏览器迁移仍不完整。** Windows隔离桌面smoke已验证导航/刷新/复制/关闭和remote IPC隔离；Android 36原生WebView验证返回后同步、系统返回键、同URL替换与关闭隔离。UA、权限、新窗口、系统外部浏览器、HTTP/HTTPS组合、真实手机/校园认证以及iOS运行仍未完整验证。Android构建的Gradle任务另发现硬编码旧项目CLI绝对路径，现改为当前仓库的Node依赖；构建通过不能代替上述运行验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。

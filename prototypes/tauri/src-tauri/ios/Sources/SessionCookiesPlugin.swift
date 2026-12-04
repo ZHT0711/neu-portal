@@ -14,6 +14,9 @@ private final class SessionLoginController: UIViewController {
   private let back = UIButton(type: .system)
   private let forward = UIButton(type: .system)
   private let reload = UIButton(type: .system)
+  private let more = UIButton(type: .system)
+  private var desktopMode = false
+  var canOpenExternally: ((URL) -> Bool)?
   var onClose: (() -> Void)?
 
   init(webView: WKWebView, close: UIButton) {
@@ -36,7 +39,10 @@ private final class SessionLoginController: UIViewController {
     back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
     forward.addTarget(self, action: #selector(forwardTapped), for: .touchUpInside)
     reload.addTarget(self, action: #selector(reloadTapped), for: .touchUpInside)
-    let controls = UIStackView(arrangedSubviews: [close, back, forward, reload])
+    more.setTitle("⋯", for: .normal)
+    more.accessibilityLabel = "浏览器工具"
+    more.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
+    let controls = UIStackView(arrangedSubviews: [close, back, forward, reload] + (canOpenExternally == nil ? [] : [more]))
     controls.axis = .horizontal
     controls.spacing = 8
     controls.distribution = .fill
@@ -44,6 +50,7 @@ private final class SessionLoginController: UIViewController {
     back.setContentHuggingPriority(.required, for: .horizontal)
     forward.setContentHuggingPriority(.required, for: .horizontal)
     reload.setContentHuggingPriority(.required, for: .horizontal)
+    more.setContentHuggingPriority(.required, for: .horizontal)
     controls.translatesAutoresizingMaskIntoConstraints = false
     webView.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(controls)
@@ -72,6 +79,35 @@ private final class SessionLoginController: UIViewController {
   @objc private func backTapped() { if webView.canGoBack { webView.goBack() } }
   @objc private func forwardTapped() { if webView.canGoForward { webView.goForward() } }
   @objc private func reloadTapped() { webView.reload() }
+
+  @objc private func moreTapped() {
+    guard let allowed = canOpenExternally, let url = webView.url, allowed(url) else { return }
+    let menu = UIAlertController(title: "浏览器工具", message: nil, preferredStyle: .actionSheet)
+    menu.addAction(UIAlertAction(title: desktopMode ? "恢复手机版网站" : "请求桌面版网站", style: .default) { [weak self] _ in
+      guard let self = self else { return }
+      self.desktopMode.toggle()
+      self.webView.customUserAgent = self.desktopMode
+        ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" : nil
+      self.webView.reload()
+    })
+    menu.addAction(UIAlertAction(title: "复制链接", style: .default) { [weak self] _ in
+      guard let target = self?.webView.url, allowed(target) else { return }
+      UIPasteboard.general.url = target
+    })
+    menu.addAction(UIAlertAction(title: "用系统浏览器打开", style: .default) { [weak self] _ in
+      guard let target = self?.webView.url, allowed(target) else { return }
+      UIApplication.shared.open(target, options: [:]) { [weak self] success in
+        guard !success, let self = self else { return }
+        let alert = UIAlertController(title: "无法打开系统浏览器", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        self.present(alert, animated: true)
+      }
+    })
+    menu.addAction(UIAlertAction(title: "取消", style: .cancel))
+    menu.popoverPresentationController?.sourceView = more
+    menu.popoverPresentationController?.sourceRect = more.bounds
+    present(menu, animated: true)
+  }
 }
 
 @objc public final class SessionCookiesPlugin: Plugin, WKNavigationDelegate {
@@ -165,6 +201,7 @@ private final class SessionLoginController: UIViewController {
         webView.navigationDelegate = self
         let close = UIButton(type: .system)
         let controller = SessionLoginController(webView: webView, close: close)
+        controller.canOpenExternally = Self.isAllowedServiceURL
         controller.modalPresentationStyle = .fullScreen
         // Keep the authenticated document available after returning to the app
         // for fixed-script sync. Replacement/closeService releases the view.
