@@ -241,7 +241,13 @@ const { chromium } = require('playwright');
         }
         if (command === 'portal_week') {
           window.__portalWeekCalls++; window.__portalWeekStarts.push(args.startIso);
-          const rows = [{ date: args.startIso === window.__todayStart ? window.__todayIso : args.startIso, slot: { name: args.startIso === window.__todayStart ? '今日课程夹具' : `课表 ${args.startIso}`, startMinutes: 480, endMinutes: 540, kind: 'course' } }];
+          const currentWeek = args.startIso === window.__todayStart;
+          const rows = currentWeek
+            ? [
+                { date: window.__todayIso, slot: { name: '今日课程夹具', startMinutes: 480, endMinutes: 540, kind: 'course' } },
+                { date: window.__todayIso, slot: { name: '跨双节课程夹具', startMinutes: 630, endMinutes: 730, kind: 'course' } },
+              ]
+            : [{ date: args.startIso, slot: { name: `课表 ${args.startIso}`, startMinutes: 480, endMinutes: 540, kind: 'course' } }];
           if (window.__delayNextWeek) { window.__delayNextWeek = false; window.__weekPending = true; return new Promise(resolve => { window.__resolveWeek = () => resolve(rows); }); }
           return rows;
         }
@@ -263,6 +269,20 @@ const { chromium } = require('playwright');
     await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeNavigation);
     await nativePage.waitForTimeout(40);
     assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 1, 'one schedule navigation issues exactly one week request');
+    await nativePage.getByRole('button', { name: '切换到节次网格', exact: true }).click();
+    await nativePage.locator('.schedule-grid').waitFor();
+    assert.deepEqual(await nativePage.locator('.schedule-day-header').evaluateAll(headers => headers.map(header => Number(header.dataset.weekday))), [1, 2, 3, 4, 5, 6, 7], 'period view orders weekdays Monday through Sunday');
+    assert.equal(await nativePage.locator('.schedule-period-row').count(), 5, 'period view renders all five paired class sections');
+    await nativePage.locator('.schedule-period-event').filter({ hasText: '今日课程夹具' }).waitFor();
+    assert.equal(await nativePage.locator('.schedule-period-event').filter({ hasText: '今日课程夹具' }).evaluate(element => (element).style.gridRow), '1 / 2', 'early event maps to the first paired class periods');
+    assert.equal(await nativePage.locator('.schedule-period-event').filter({ hasText: '跨双节课程夹具' }).evaluate(element => (element).style.gridRow), '2 / 3', '10:30–12:10 course spans paired periods three and four');
+    const markerExpected = await nativePage.evaluate(() => { const now = new Date(), minutes = now.getHours() * 60 + now.getMinutes(); return minutes >= 510 && minutes <= 1250; });
+    assert.equal(await nativePage.locator('.schedule-now-line').count(), markerExpected ? 1 : 0, 'current-time marker is shown only within the academic day');
+    await nativePage.getByRole('button', { name: '切换到按日浏览', exact: true }).click();
+    await nativePage.locator('.calendar-day.selected').waitFor();
+    await nativePage.locator('.course-tile').filter({ hasText: '今日课程夹具' }).click();
+    await nativePage.locator('.schedule-event-detail').filter({ hasText: '今日课程夹具' }).waitFor();
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').first().textContent(), '08:00—09:00', 'day view opens the selected course detail');
     await nativePage.getByRole('button', { name: '在门户日程中添加（含提醒/重复）', exact: true }).click();
     await nativePage.locator('.notice').filter({ hasText: '已在服务窗口打开：门户日程（官方）' }).waitFor();
     assert.deepEqual(await nativePage.evaluate(() => window.__lastOpenedService), { name: '门户日程（官方）', url: 'https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu' });
@@ -455,7 +475,7 @@ const { chromium } = require('playwright');
       passed: true,
       services: expectedDirectoryCount,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));

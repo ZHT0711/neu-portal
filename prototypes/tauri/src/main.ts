@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import './style.css';
 import catalog from './services.json';
 import { createDemoSnapshot, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, demoServices, demoHotSearches, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
-import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
+import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, periodStarts, periodEnds, periodOf, endPeriodOf, isHoliday, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
 import type { GradeSemester } from './domain/grades.ts';
 import type { LearningReport, LearningPlatform } from './domain/learning.ts';
 import { createServiceSearchIndex, searchIndexedServices, type ServiceSearchIndex } from './domain/index.ts';
@@ -59,18 +59,19 @@ const state: {
   page: Page; mode: Mode; local: LocalState | null; dashboard: Resource<PortalDashboard>;
   week: Resource<PortalWeek>; todayWeek: Resource<PortalWeek>; grades: Resource<PortalGradeReport>; cg: Resource<CGReport>; learningReports: Partial<Record<LearningPlatform, Resource<LearningReport>>>; learningPlatform: LearningPlatform; learningFilter: 'all' | 'pending' | 'completed' | 'overdue'; learningQuery: string;
   card: Resource<CardState>; events: PlannerEvent[]; notice: string; tone: Tone; query: string; category: string;
-  weekNumber: number; selectedDate: string; cardMonth: string; theme: 'light' | 'dark' | 'system'; accent: 'neu' | 'teal' | 'green' | 'violet' | 'amber' | 'rose' | 'system'; systemAccent: string; reducedMotion: boolean; largeText: boolean; interfaceStyle: 'auto' | 'ios' | 'material'; access: AccessMode; vpnOn: boolean;
+  weekNumber: number; selectedDate: string; selectedScheduleEvent: CourseOccurrence | null; cardMonth: string; theme: 'light' | 'dark' | 'system'; accent: 'neu' | 'teal' | 'green' | 'violet' | 'amber' | 'rose' | 'system'; systemAccent: string; reducedMotion: boolean; largeText: boolean; interfaceStyle: 'auto' | 'ios' | 'material'; access: AccessMode; vpnOn: boolean;
   serviceLabels: Partial<Record<BrowserSource, string>>; remember: boolean;
   captcha: CaptchaResult | null; sms: SmsResult | null; authChallenge: string;
   pending: boolean; loadingLocal: boolean; mobileMore: boolean;
 } = {
   page: 'home', mode: 'live', local: null, dashboard: resource(), week: resource(), todayWeek: resource(), grades: resource(), cg: resource(), learningReports: {}, learningPlatform: 'mooc', learningFilter: 'pending', learningQuery: '', card: resource(), events: [],
 
-  notice: '', tone: 'info', query: '', category: '全部', weekNumber: weekNumberOf(new Date()), selectedDate: isoDate(new Date()), cardMonth: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
+  notice: '', tone: 'info', query: '', category: '全部', weekNumber: weekNumberOf(new Date()), selectedDate: isoDate(new Date()), selectedScheduleEvent: null, cardMonth: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
   theme: 'system', accent: 'neu', systemAccent: '', reducedMotion: false, largeText: false, interfaceStyle: 'auto', access: 'auto', vpnOn: false, serviceLabels: {}, remember: false, captcha: null, sms: null, authChallenge: '', pending: false, loadingLocal: desktop, mobileMore: false,
 };
 function resource<T>(): Resource<T> { return { status: 'idle', data: null, error: '' }; }
 let accountScope = '';
+let scheduleView: 'days' | 'periods' = 'days';
 let accountEpoch = 0;
 let sessionRequestEpoch = 0;
 const systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -490,7 +491,11 @@ function renderSchedule(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('WEEKLY PLANNER', '课程日历', '按周查看课程安排。实时课表仅在登录并成功读取后显示。'));
   const weekStart = state.mode === 'demo' ? addDays(anchorWeekStart, 7 * (state.weekNumber - anchorWeekNumber)) : weekStartOf(state.weekNumber); const dates = weekDates(weekStart); const weekNo = state.weekNumber;
   const toolbar = el('div', 'page-actions');
-  const title = el('div'); title.append(el('span', 'eyebrow', '2026—2027 学年'), el('h2', '', `第 ${weekNo} 周`)); const controls = el('div', 'week-controls'); controls.append(button('← 上一周', 'week-prev', 'button quiet'), button('本周', 'week-now', 'button quiet'), button('下一周 →', 'week-next', 'button quiet')); toolbar.append(title, controls);
+  const title = el('div'); title.append(el('span', 'eyebrow', '2026—2027 学年'), el('h2', '', `第 ${weekNo} 周`));
+  const controls = el('div', 'week-controls'); controls.append(button('← 上一周', 'week-prev', 'button quiet'), button('本周', 'week-now', 'button quiet'), button('下一周 →', 'week-next', 'button quiet'));
+  const periodView = button(scheduleView === 'days' ? '节次网格' : '按日浏览', 'schedule-view', 'button quiet');
+  periodView.setAttribute('aria-label', scheduleView === 'days' ? '切换到节次网格' : '切换到按日浏览');
+  toolbar.append(title, controls, periodView);
   const jump = el('label', 'week-date'); jump.append(el('span', '', '跳转到日期')); const dateInput = el('input'); dateInput.type = 'date'; dateInput.value = state.selectedDate; dateInput.dataset.scheduleDate = 'true'; jump.append(dateInput); toolbar.append(jump, withSource('门户课表'));
   page.append(toolbar);
   if (state.mode === 'live' && !liveReady() && !state.week.data && !state.events.length) page.append(emptyState('课表尚不可用', '可以添加本机日程；连接学校账户后可读取课程与考试。', 'go:settings'));
@@ -499,20 +504,13 @@ function renderSchedule(): HTMLElement {
     page.append(emptyState('课表读取失败', state.week.error, 'load-week'));
     if (state.week.data) page.append(el('p', 'safe-note', '本机保留的上次成功课表仍显示在下方。'));
   }
-  const grid = el('section', 'week-grid card'); grid.setAttribute('aria-label', `第 ${weekNo} 周课程日历`);
   const all: CourseOccurrence[] = state.mode === 'demo'
     ? dates.flatMap(date => localAgenda(date, null))
     : localAgenda(dates[0], state.week.data).length || state.events.length
       ? dates.flatMap(date => localAgenda(date, state.week.data))
       : state.week.data ?? [];
-  dates.forEach((date, index) => {
-    const day = el('button', `calendar-day${date === state.selectedDate ? ' selected' : ''}${date === isoDate(new Date()) ? ' today' : ''}`); day.type = 'button'; day.dataset.date = date; day.setAttribute('aria-pressed', String(date === state.selectedDate));
-    const head = el('span', 'day-head'); head.append(el('small', '', ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T12:00:00`).getDay()]), el('strong', '', String(Number(date.slice(8))))); day.append(head);
-    const rows = all.filter(item => item.date === date).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
-    if (!rows.length) day.append(el('span', 'day-empty', '—')); else for (const row of rows.slice(0, 3)) { const tile = el('span', `course-tile ${row.slot.kind}`); tile.append(el('strong', '', row.slot.name), el('small', '', `${hm(row.slot.startMinutes)} · ${row.slot.room}`)); day.append(tile); }
-    if (index === 0) day.setAttribute('aria-label', `${fmtDate(date)}，${rows.length} 项安排`); grid.append(day);
-  });
-  page.append(grid);
+  page.append(scheduleView === 'periods' ? renderPeriodGrid(weekStart, all) : renderDayCalendar(weekNo, dates, all));
+  if (state.selectedScheduleEvent && dates.includes(state.selectedScheduleEvent.date)) page.append(renderScheduleEventDetail(state.selectedScheduleEvent));
   const details = el('section', 'card day-details'); details.append(sectionTitle(fmtDate(state.selectedDate), 'SELECTED DAY'));
   const addForm = el('form', 'planner-form'); addForm.dataset.form = 'planner';
   const eventName = el('input'); eventName.name = 'name'; eventName.required = true; eventName.maxLength = 120; eventName.placeholder = '添加本地日程'; eventName.setAttribute('aria-label', '日程名称');
@@ -536,6 +534,75 @@ function renderSchedule(): HTMLElement {
     list.append(row);
   } details.append(list); }
   page.append(details); return page;
+}
+function renderScheduleEventDetail(occurrence: CourseOccurrence): HTMLElement {
+  const card = el('section', 'card schedule-event-detail'); card.setAttribute('aria-label', '课程详情');
+  const slot = occurrence.slot; const heading = el('div', 'schedule-event-detail-heading');
+  heading.append(el('span', `schedule-event-dot ${slot.kind}`), el('strong', '', slot.name), el('small', '', slot.kind === 'exam' ? '考试安排' : slot.kind === 'custom' ? '本机日程' : '门户课程')); card.append(heading);
+  const rows = el('dl', 'schedule-event-meta');
+  for (const [label, value] of [['时间', `${hm(slot.startMinutes)}—${hm(slot.endMinutes)}`], ['地点', slot.room || '待定'], ...(slot.teacher ? [['教师', slot.teacher]] : [])]) { rows.append(el('dt', '', label), el('dd', '', value)); }
+  card.append(rows);
+  const source = occurrence.plannerEventId ? state.events.find(event => event.id === occurrence.plannerEventId) : null;
+  if (source?.note) card.append(el('p', 'safe-note', source.note));
+  if (source?.deletable) { const remove = button('删除此日程', 'delete-event', 'button danger-outline'); remove.dataset.id = source.id; card.append(remove); }
+  else card.append(el('p', 'safe-note', '课程安排来自门户课表。'));
+  return card;
+}
+function renderDayCalendar(weekNo: number, dates: readonly string[], all: readonly CourseOccurrence[]): HTMLElement {
+  const grid = el('section', 'week-grid card'); grid.setAttribute('aria-label', `第 ${weekNo} 周课程日历`);
+  dates.forEach((date, index) => {
+    const day = el('button', `calendar-day${date === state.selectedDate ? ' selected' : ''}${date === isoDate(new Date()) ? ' today' : ''}`); day.type = 'button'; day.dataset.date = date; day.setAttribute('aria-pressed', String(date === state.selectedDate));
+    const head = el('span', 'day-head'); head.append(el('small', '', ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T12:00:00`).getDay()]), el('strong', '', String(Number(date.slice(8)))), ...(isHoliday(date) ? [el('em', 'holiday-label', '休')] : [])); day.append(head);
+    const rows = all.filter(item => item.date === date).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
+    if (!rows.length) day.append(el('span', 'day-empty', '—')); else for (const row of rows.slice(0, 3)) { const tile = el('span', `course-tile ${row.slot.kind}`); tile.dataset.scheduleEvent = 'true'; tile.dataset.date = date; tile.dataset.eventName = row.slot.name; tile.dataset.eventStart = String(row.slot.startMinutes); tile.append(el('strong', '', row.slot.name), el('small', '', `${hm(row.slot.startMinutes)} · ${row.slot.room}`)); day.append(tile); }
+    if (index === 0) day.setAttribute('aria-label', `${fmtDate(date)}，${rows.length} 项安排`); grid.append(day);
+  });
+  return grid;
+}
+function renderPeriodGrid(weekStart: string, occurrences: readonly CourseOccurrence[]): HTMLElement {
+  const wrap = el('div', 'schedule-grid-scroll card');
+  const grid = el('section', 'schedule-grid'); grid.setAttribute('aria-label', '按周次展示的节次课表');
+  const today = isoDate(new Date());
+  const mondayToSunday = Array.from({ length: 7 }, (_, index) => addDays(weekStart, (index + 1) % 7));
+  grid.append(el('div', 'schedule-grid-corner', '节次'));
+  mondayToSunday.forEach((date, index) => {
+    const header = button('', 'schedule-period-date', `schedule-day-header${date === today ? ' today' : ''}`);
+    header.dataset.date = date; header.dataset.weekday = String(index + 1); header.setAttribute('aria-pressed', String(date === state.selectedDate));
+    header.append(el('strong', '', ['一', '二', '三', '四', '五', '六', '日'][index]), el('small', '', `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}${isHoliday(date) ? ' · 休' : date === today ? ' · 今天' : ''}`));
+    grid.append(header);
+  });
+  const periods = el('div', 'schedule-period-column');
+  for (let pair = 0; pair < 5; pair++) {
+    const row = el('div', 'schedule-period-row');
+    row.append(el('strong', '', `第${pair * 2 + 1}—${pair * 2 + 2}节`), el('small', '', `${hm(periodStarts[pair * 2])} · ${hm(periodStarts[pair * 2 + 1])}`));
+    periods.append(row);
+  }
+  grid.append(periods);
+  for (const date of mondayToSunday) grid.append(renderPeriodDay(date, occurrences.filter(item => item.date === date)));
+  const now = new Date(), minute = now.getHours() * 60 + now.getMinutes();
+  if (mondayToSunday.includes(today) && minute >= periodStarts[0] && minute <= periodEnds.at(-1)!) {
+    const index = periodOf(minute) - 1, within = index % 2;
+    const ratio = Math.max(0, Math.min(1, (minute - periodStarts[index]) / (periodEnds[index] - periodStarts[index])));
+    const top = Math.floor(index / 2) * 72 + (within + ratio) * 36;
+    const marker = el('span', 'schedule-now-line'); marker.setAttribute('aria-label', `当前时间 ${hm(minute)}`); marker.style.top = `${46 + top}px`; grid.append(marker);
+  }
+  wrap.append(grid); return wrap;
+}
+function renderPeriodDay(date: string, occurrences: readonly CourseOccurrence[]): HTMLElement {
+  const column = el('div', `schedule-day-column${date === isoDate(new Date()) ? ' today' : ''}`); column.dataset.date = date;
+  const rows = [...occurrences].sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
+  if (!rows.length && isHoliday(date)) column.append(el('span', 'schedule-holiday', '假期'));
+  for (const { slot } of rows) {
+    let first = Math.floor((periodOf(slot.startMinutes) - 1) / 2) + 1;
+    let last = Math.floor((endPeriodOf(slot.endMinutes) - 1) / 2) + 1;
+    first = Math.max(1, Math.min(5, first)); last = Math.max(first, Math.min(5, last));
+    const event = button('', 'schedule-period-event', `schedule-period-event ${slot.kind}`);
+    event.dataset.date = date; event.dataset.scheduleEvent = 'true'; event.dataset.eventName = slot.name; event.dataset.eventStart = String(slot.startMinutes); event.style.gridRow = `${first} / ${last + 1}`;
+    event.title = `${slot.name} · ${hm(slot.startMinutes)}—${hm(slot.endMinutes)} · ${slot.room || '地点待定'}`;
+    event.append(el('strong', '', slot.name), el('small', '', `${hm(slot.startMinutes)}—${hm(slot.endMinutes)}`), el('small', '', slot.room || '地点待定'));
+    column.append(event);
+  }
+  return column;
 }
 function renderServices(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('CAMPUS DIRECTORY', '校园服务', '从官方校园服务目录中检索并打开。目录信息不代表该服务当前在线。'));
@@ -1018,7 +1085,7 @@ async function deletePlannerEvent(id: string): Promise<void> {
   const next = state.events.filter(event => event.id !== id);
   if (next.length === state.events.length) return;
   setBusy(true);
-  try { await persistEvents(next); notice('本地日程已删除。', 'good'); }
+  try { await persistEvents(next); state.selectedScheduleEvent = state.selectedScheduleEvent?.plannerEventId === id ? null : state.selectedScheduleEvent; notice('本地日程已删除。', 'good'); }
   catch (error) { notice(errText(error), 'error'); }
   finally { setBusy(false); }
 }
@@ -1096,7 +1163,12 @@ app.addEventListener('submit', event => {
 });
 app.addEventListener('click', async event => {
   const target = event.target; if (!(target instanceof Element)) return;
-  const day = target.closest<HTMLElement>('[data-date]'); if (day?.dataset.date) { state.selectedDate = day.dataset.date; render(); return; }
+  const scheduleEvent = target.closest<HTMLElement>('[data-schedule-event]');
+  if (scheduleEvent?.dataset.date && scheduleEvent.dataset.eventName) {
+    const date = scheduleEvent.dataset.date; const start = Number(scheduleEvent.dataset.eventStart);
+    state.selectedDate = date; state.selectedScheduleEvent = localAgenda(date, state.week.data).find(item => item.slot.name === scheduleEvent.dataset.eventName && item.slot.startMinutes === start) ?? null; render(); return;
+  }
+  const day = target.closest<HTMLElement>('[data-date]'); if (day?.dataset.date) { state.selectedDate = day.dataset.date; state.selectedScheduleEvent = null; render(); return; }
   const nav = target.closest<HTMLElement>('[data-action]'); if (!nav) return;
   const action = nav.dataset.action ?? '';
   if (action.startsWith('go:')) { const page = action.slice(3) as Page; if (['home','schedule','services','learning','grades','card','settings','more'].includes(page)) go(page); return; }
@@ -1120,6 +1192,7 @@ app.addEventListener('click', async event => {
     case 'refresh-dashboard': await refreshDashboard(); break;
     case 'load-week': await loadWeek(); break;
     case 'load-grades': await loadGrades(); break;
+  case 'schedule-view': scheduleView = scheduleView === 'days' ? 'periods' : 'days'; render(); break;
     case 'week-prev': moveWeek(-1); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'week-next': moveWeek(1); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'week-now': selectScheduleDate(state.mode === 'demo' ? addDays(anchorWeekStart, 1) : isoDate(new Date())); if (state.mode === 'live') await loadWeek(); else render(); break;

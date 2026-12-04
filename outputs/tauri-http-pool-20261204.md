@@ -16,7 +16,7 @@
 
 新增测试同时要求：两个响应实际使用一个TCP连接；第二次请求使用第二组UA/Cookie；服务端Set-Cookie不能被共享客户端自动带入下一次请求。该检查不证明真实TLS、所有认证协议或真实校园服务器的状态语义。
 
-最终同服务对照输出 `HTTP_POOL fresh_connections=2 pooled_connections=1 requests_per_case=2 request_identity_isolated=true`。本机 `RUSTFLAGS=-D warnings cargo test --release --features tauri/custom-protocol -- --nocapture` 共54项通过（exit0），日志 `prototypes/tauri/outputs/request-deadline-green.log`；旧HTTP池单独运行记录在`http-pool-final-green.log`为53项。每次新建模式与共享池模式都验证两组独立UA/Cookie及无自动Set-Cookie回送。Rust LSP不可用，没有用空诊断替代实际编译。连接池和planner身份提交`1704e8f`的CI `47273342392`四组已成功；后续绝对deadline修复不包含在该CI中，另待推送验证。没有以连接数变化推导任何全应用速度倍率。
+最终同服务对照输出 `HTTP_POOL fresh_connections=2 pooled_connections=1 requests_per_case=2 request_identity_isolated=true`。本机 `RUSTFLAGS=-D warnings cargo test --release --features tauri/custom-protocol -- --nocapture` 共54项通过（exit0），日志 `prototypes/tauri/outputs/request-deadline-green.log`；旧HTTP池单独运行记录在`http-pool-final-green.log`为53项。每次新建模式与共享池模式都验证两组独立UA/Cookie及无自动Set-Cookie回送。Rust LSP不可用，没有用空诊断替代实际编译。连接池和planner身份提交`1704e8f`的CI `47273342392`、绝对deadline提交`25fea92`的CI `47274771465`四组均成功；尚未CI的后续节次视图不包含在这些结果中。没有以连接数变化推导任何全应用速度倍率。
 
 ## 30秒绝对请求截止：反例及修复范围
 

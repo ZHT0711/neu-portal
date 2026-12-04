@@ -63,8 +63,8 @@
   "greenExit": 0,
   "remaining": [
     "School timetable authenticated runtime",
-    "Period-based grid parity and current-time marker",
-    "Official calendar authenticated business validation"
+    "Official calendar authenticated business validation",
+    "Authenticated school timetable runtime, real holiday/exam/single-double week behavior, official calendar submit flow and native-device schedule validation"
   ],
   "fullMigrationAchieved": false,
   "wholeApplication100xProven": false,
@@ -144,18 +144,19 @@
       ],
       "allPageAndFormFit": true,
       "log": "prototypes/tauri/outputs/planner-layout.log",
-      "scope": "Chrome desktop and responsive breakpoints; mocked native open_service only"
+      "scope": "Chrome desktop and responsive breakpoints; both day form and period grid, mocked open_service only",
+      "gridContainedAtAllWidths": true
     }
   },
   "latestSourceMetrics": {
-    "rawLines": 35152,
+    "rawLines": 35268,
     "flutterLibRawLines": 14415,
-    "tauriClientWithNativeAndToolsRawLines": 13624,
+    "tauriClientWithNativeAndToolsRawLines": 13740,
     "baselineRawLines": 20095,
     "halfRepositoryAchieved": false
   },
   "transportRequestDeadline": {
-    "baseCommit": "1704e8f9d12b091f26795fc31885962ccf23b177",
+    "baseCommit": "25fea9293b330950868a9b600daf774648418ec6",
     "localReleaseExit": 0,
     "releaseTests": 54,
     "rustflags": "-D warnings",
@@ -164,6 +165,68 @@
     "implementation": "30s monotonic tokio timeout_at wraps request_inner including internal preparation, redirects, fallback and body read",
     "actualSlowHttpChainRun": false,
     "scopeLimit": "One transport::request only; compound portal operations making multiple requests and external prepare_internal calls do not share one deadline",
-    "ci": "not included in 47273342392; wait for next commit CI"
+    "ci": {
+      "commit": "25fea9293b330950868a9b600daf774648418ec6",
+      "run": 47274771465,
+      "allFourJobsSuccessful": true,
+      "scope": "Four-job Tauri CI for exact absolute-deadline commit; later uncommitted period grid is excluded"
+    }
+  },
+  "schedulePeriodGrid": {
+    "sourceReference": "lib/pages/schedule_page.dart _Grid, _PeriodColumn, _DayColumn",
+    "workingTreeCommit": null,
+    "buildExit": 0,
+    "lspErrors": 0,
+    "domainTests": 29,
+    "uiExit": 0,
+    "uiChecks": [
+      "Monday through Sunday order",
+      "five paired class rows",
+      "08:00-09:00 fixture in first pair",
+      "10:30-12:10 fixture spans third/fourth periods",
+      "current-time marker only from 510 to 1250 local minutes",
+      "toggle between period and day views",
+      "day view course tile opens course detail with time and source"
+    ],
+    "layoutExit": 0,
+    "widths": [
+      1280,
+      1024,
+      850,
+      700,
+      390
+    ],
+    "pageOverflow": false,
+    "gridContained": true,
+    "ci": null,
+    "scope": "Chrome + mocked native IPC and timetable data; period/day event detail and delete identity tested; current date/time from runner; no authenticated school data, holiday/exam-week actual portal, iOS/Android schedule interaction",
+    "periods": {
+      "count": 5,
+      "starts": [
+        510,
+        565,
+        630,
+        685,
+        840,
+        895,
+        960,
+        1015,
+        1110,
+        1165
+      ],
+      "ends": [
+        555,
+        610,
+        675,
+        730,
+        885,
+        940,
+        1005,
+        1060,
+        1155,
+        1250
+      ],
+      "holidayLabelTested": true
+    }
   }
 }
