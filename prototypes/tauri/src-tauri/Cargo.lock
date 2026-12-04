@@ -2163,6 +2163,7 @@ dependencies = [
  "sha2 0.10.9",
  "tauri",
  "tauri-build",
+ "tauri-utils",
  "tokio",
  "url",
  "webview2-com",

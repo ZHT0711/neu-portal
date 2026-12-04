@@ -1,6 +1,9 @@
 node_modules/
 dist/
 src-tauri/target/
+src-tauri/.tauri/
+src-tauri/ios/.build/
+src-tauri/ios/Package.resolved
 src-tauri/gen/schemas/
 outputs/
 .env

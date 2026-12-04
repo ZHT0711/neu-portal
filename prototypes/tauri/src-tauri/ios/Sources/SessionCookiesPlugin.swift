@@ -103,16 +103,19 @@ private final class SessionLoginController: UIViewController {
   }
 
   @objc public func systemAccent(_ invoke: Invoke) {
-    let color = UIColor.tintColor.resolvedColor(with: UITraitCollection.current)
-    var red: CGFloat = 0
-    var green: CGFloat = 0
-    var blue: CGFloat = 0
-    guard color.getRed(&red, green: &green, blue: &blue, alpha: nil) else {
-      invoke.resolve(["accent": "#3553A2"] as [String: Any?])
-      return
+    DispatchQueue.main.async {
+      let color = (invoke.presentingViewController()?.view.tintColor ?? .systemBlue)
+        .resolvedColor(with: UITraitCollection.current)
+      var red: CGFloat = 0
+      var green: CGFloat = 0
+      var blue: CGFloat = 0
+      guard color.getRed(&red, green: &green, blue: &blue, alpha: nil) else {
+        invoke.resolve(["accent": "#3553A2"] as [String: Any?])
+        return
+      }
+      let hex = String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
+      invoke.resolve(["accent": hex] as [String: Any?])
     }
-    let hex = String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
-    invoke.resolve(["accent": hex] as [String: Any?])
   }
 
   @objc public func openLogin(_ invoke: Invoke) {

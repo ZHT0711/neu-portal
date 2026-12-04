@@ -29,6 +29,14 @@ Linux/macOS Android环境可运行`ANDROID_HOME=... NEU_ANDROID_SERIAL=emulator-
 
 同目录`tauri-mobile-evidence-20261204.json`保存原生fixture和独立公开HTTPS结果。原始构建、运行日志位于`prototypes/tauri/outputs/`，没有学校账号/密码或Cookie明文。新增CI分别执行Android模拟器原生smoke、独立Rust HTTPS请求和macOS iOS simulator编译。
 
+## 云端交叉验证与 iOS 链接反例
+
+提交 `e04f7cbb189613e27c8878f42d83a8053dfe6cc3` 的 [CI 47253302733](https://github.com/ZHT0711/neu-portal/actions/runs/47253302733) 已完成：Windows、账号缓存模型证明、Android原生WebView与独立Rust HTTPS均成功；iOS失败，不能将该run报告为全绿。云端Android安装APK SHA-256为`c3f7b20d635a65fef743ace3d0111641bb4473ffd534eceaba8d8708a7cc36a1`，fixture `passed:true`，公开HTTPS `success:true`、9,606 ms。此云端产物与本机APK分别标识，不混用哈希。
+
+iOS实际链接器报`Undefined symbols for architecture arm64: _init_plugin_session_cookies`。旧Swift文件只位于生成工程目录，并未作为静态包链接入Rust库；Windows上的语法解析没有发现此缺口。现将桥接源码移入`src-tauri/ios/Sources/`，通过Swift Package与Tauri构建辅助函数编译链接；Tauri Swift API从Cargo依赖路径取得，生成依赖链接受gitignore保护。构建辅助依赖使用与当前Tauri一致的`build-2`特性，未引入旧HTML解析依赖。系统强调色改从主线程的实际UIView获取，以支持声明的iOS 13基线。
+
+本次Windows严格release回归45项通过；iOS Swift包完整编译/链接仍须由后续macOS CI验证，此处不预先判定成功。
+
 ## 范围限制
 
 这些结果不证明真实校园认证、持久化续期、所有浏览器控件/权限、新窗口、真实手机/iOS运行、发行签名安装升级，亦不证明全应用100倍、整库减半或所有隐式不变量已证明。
