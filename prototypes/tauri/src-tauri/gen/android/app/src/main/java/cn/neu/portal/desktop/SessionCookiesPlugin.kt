@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -19,6 +20,11 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -194,10 +200,15 @@ class SessionCookiesPlugin(
           addView(reload, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
           addView(more, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
         }
+        val loading = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; contentDescription = "网页加载进度" }
+        val errorMessage = TextView(activity).apply { visibility = android.view.View.GONE; setTextColor(Color.rgb(162, 84, 71)); setPadding(16, 8, 16, 8) }
+        val popups = mutableSetOf<WebView>()
         val layout = LinearLayout(activity).apply {
           orientation = LinearLayout.VERTICAL
           setBackgroundColor(Color.WHITE)
           addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, toolbarHeight))
+          addView(loading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (3 * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)))
+          addView(errorMessage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
           addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val dialog = object : Dialog(activity) {
@@ -210,6 +221,8 @@ class SessionCookiesPlugin(
           window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
           setOnDismissListener {
             if (serviceWebView === webView) { serviceWebView = null; serviceDialog = null }
+            popups.toList().forEach { it.stopLoading(); it.destroy() }
+            popups.clear()
             layout.removeView(webView)
             webView.stopLoading()
             webView.destroy()
@@ -221,8 +234,60 @@ class SessionCookiesPlugin(
         back.setOnClickListener { if (webView.canGoBack()) webView.goBack() }
         forward.setOnClickListener { if (webView.canGoForward()) webView.goForward() }
         reload.setOnClickListener { webView.reload() }
+        fun showLoadError(message: String) {
+          if (serviceWebView !== webView) return
+          errorMessage.text = "$message · 点击 ↻ 重试"
+          errorMessage.visibility = android.view.View.VISIBLE
+          loading.visibility = android.view.View.GONE
+        }
+        webView.settings.setSupportMultipleWindows(true)
+        webView.webChromeClient = object : WebChromeClient() {
+          override fun onProgressChanged(view: WebView, progress: Int) {
+            if (serviceWebView !== view) return
+            loading.progress = progress
+            loading.visibility = if (progress < 100) android.view.View.VISIBLE else android.view.View.GONE
+          }
+          override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (serviceWebView !== view || !isUserGesture || popups.size >= 4) return false
+            val popup = WebView(activity)
+            popups.add(popup)
+            fun finishPopup(destination: String?) {
+              if (!popups.remove(popup)) return
+              if (serviceWebView === view && destination != null && isAllowedServiceUrl(destination)) view.loadUrl(destination)
+              ui.post { popup.stopLoading(); popup.destroy() }
+            }
+            popup.webViewClient = object : WebViewClient() {
+              override fun shouldInterceptRequest(child: WebView, request: WebResourceRequest): WebResourceResponse {
+                if (request.isForMainFrame) ui.post { finishPopup(request.url.toString()) }
+                // This temporary view never accesses the network or executes page code.
+                return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(byteArrayOf()))
+              }
+              override fun shouldOverrideUrlLoading(child: WebView, request: WebResourceRequest): Boolean {
+                if (request.url.toString() != "about:blank") finishPopup(request.url.toString())
+                return true
+              }
+              override fun onPageStarted(child: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                if (url != "about:blank") { child.stopLoading(); finishPopup(url) }
+              }
+            }
+            val transport = resultMsg.obj as? WebView.WebViewTransport ?: run { finishPopup(null); return false }
+            transport.webView = popup
+            resultMsg.sendToTarget()
+            ui.postDelayed({ finishPopup(null) }, 5000)
+            return true
+          }
+        }
         webView.webViewClient = object : WebViewClient() {
           override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
+          override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            if (serviceWebView === view) errorMessage.visibility = android.view.View.GONE
+          }
+          override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) showLoadError("网页加载失败")
+          }
+          override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame) showLoadError("网页返回 HTTP ${response.statusCode}")
+          }
           override fun onPageFinished(view: WebView, url: String) {
             back.isEnabled = view.canGoBack()
             forward.isEnabled = view.canGoForward()

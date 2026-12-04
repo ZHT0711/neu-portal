@@ -16,6 +16,9 @@ private final class SessionLoginController: UIViewController {
   private let reload = UIButton(type: .system)
   private let more = UIButton(type: .system)
   private var desktopMode = false
+  private let progress = UIProgressView(progressViewStyle: .default)
+  private let status = UILabel()
+  private var observations: [NSKeyValueObservation] = []
   var canOpenExternally: ((URL) -> Bool)?
   var onClose: (() -> Void)?
 
@@ -53,14 +56,39 @@ private final class SessionLoginController: UIViewController {
     more.setContentHuggingPriority(.required, for: .horizontal)
     controls.translatesAutoresizingMaskIntoConstraints = false
     webView.translatesAutoresizingMaskIntoConstraints = false
+    progress.translatesAutoresizingMaskIntoConstraints = false
+    status.translatesAutoresizingMaskIntoConstraints = false
+    status.numberOfLines = 0
+    status.font = .preferredFont(forTextStyle: .footnote)
+    status.textColor = .systemRed
+    status.isHidden = true
+    status.accessibilityIdentifier = "browser-load-error"
+    progress.accessibilityLabel = "网页加载进度"
     view.addSubview(controls)
+    view.addSubview(progress)
+    view.addSubview(status)
     view.addSubview(webView)
+    observations = [
+      webView.observe(\.estimatedProgress, options: [.initial, .new]) { [weak self] view, _ in
+        self?.progress.progress = Float(view.estimatedProgress)
+      },
+      webView.observe(\.isLoading, options: [.initial, .new]) { [weak self] view, _ in
+        self?.progress.isHidden = !view.isLoading
+        self?.updateNavigation()
+      },
+    ]
     NSLayoutConstraint.activate([
       controls.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
       controls.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
       controls.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
       controls.heightAnchor.constraint(equalToConstant: 44),
-      webView.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 8),
+      progress.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 4),
+      progress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      progress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      status.topAnchor.constraint(equalTo: progress.bottomAnchor, constant: 4),
+      status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+      status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+      webView.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 4),
       webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -70,6 +98,12 @@ private final class SessionLoginController: UIViewController {
   func updateNavigation() {
     back.isEnabled = webView.canGoBack
     forward.isEnabled = webView.canGoForward
+  }
+
+  func showError(_ message: String?) {
+    status.text = message.map { "\($0) · 点击 ↻ 重试" }
+    status.isHidden = message == nil
+    if message != nil { progress.isHidden = true }
   }
 
   @objc private func closeTapped() {
@@ -110,7 +144,7 @@ private final class SessionLoginController: UIViewController {
   }
 }
 
-@objc public final class SessionCookiesPlugin: Plugin, WKNavigationDelegate {
+@objc public final class SessionCookiesPlugin: Plugin, WKNavigationDelegate, WKUIDelegate {
   private var loginWebView: WKWebView?
   private var loginController: SessionLoginController?
   private var serviceWebView: WKWebView?
@@ -198,6 +232,7 @@ private final class SessionLoginController: UIViewController {
         self.loginWebView?.stopLoading()
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         let controller = SessionLoginController(webView: webView, close: UIButton(type: .system))
         controller.close.setTitle("完成并返回应用", for: .normal)
         controller.modalPresentationStyle = .fullScreen
@@ -227,6 +262,7 @@ private final class SessionLoginController: UIViewController {
         self.serviceController?.dismiss(animated: false)
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         let close = UIButton(type: .system)
         let controller = SessionLoginController(webView: webView, close: close)
         controller.canOpenExternally = Self.isAllowedServiceURL
@@ -390,6 +426,45 @@ private final class SessionLoginController: UIViewController {
       self.loginWebView = nil
       invoke.resolve()
     }
+  }
+
+  private func controller(for webView: WKWebView) -> SessionLoginController? {
+    if webView === serviceWebView { return serviceController }
+    if webView === loginWebView { return loginController }
+    return nil
+  }
+
+  public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    controller(for: webView)?.showError(nil)
+  }
+
+  public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    if (error as NSError).code != NSURLErrorCancelled { controller(for: webView)?.showError("网页加载失败") }
+  }
+
+  public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    if (error as NSError).code != NSURLErrorCancelled { controller(for: webView)?.showError("网页加载失败") }
+  }
+
+  public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    controller(for: webView)?.showError("网页进程已退出")
+  }
+
+  public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 400 {
+      controller(for: webView)?.showError("网页返回 HTTP \(response.statusCode)")
+    }
+    decisionHandler(.allow)
+  }
+
+  public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    guard navigationAction.targetFrame == nil, let url = navigationAction.request.url else { return nil }
+    let allowed = webView === loginWebView ? Self.isTrustedPortalURL(url)
+      : webView === serviceWebView && Self.isAllowedServiceURL(url)
+    if allowed { webView.load(navigationAction.request) }
+    return nil
   }
 
   public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

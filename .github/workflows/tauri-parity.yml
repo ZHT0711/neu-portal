@@ -225,3 +225,32 @@ jobs:
       - name: Rust release regressions
         working-directory: prototypes/tauri/src-tauri
         run: cargo test --release --features tauri/custom-protocol
+
+      - name: Build Windows application
+        working-directory: prototypes/tauri
+        run: npm run tauri -- build --no-bundle
+
+      - name: Hash Windows application
+        working-directory: prototypes/tauri
+        shell: pwsh
+        run: |
+          $binary = Get-Item src-tauri/target/release/neu-portal-tauri.exe
+          $evidence = @{ commit = '${{ github.sha }}'; file = $binary.Name; bytes = $binary.Length; sha256 = (Get-FileHash $binary.FullName -Algorithm SHA256).Hash }
+          $evidence | ConvertTo-Json | Set-Content -Encoding utf8 outputs/windows-application.json
+
+      - name: Upload Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tauri-application
+          path: |
+            prototypes/tauri/src-tauri/target/release/neu-portal-tauri.exe
+            prototypes/tauri/outputs/windows-application.json
+
+      - name: Upload Windows UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ui-evidence
+          path: |
+            prototypes/tauri/outputs/ui-smoke.json
+            prototypes/tauri/outputs/*.png

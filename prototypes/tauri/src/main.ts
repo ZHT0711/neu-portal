@@ -90,6 +90,7 @@ function resetAccountData(nextScope = ''): void {
   for (const key of Object.keys(accountRequestGenerations) as AccountRequestKey[]) accountRequestGenerations[key]++;
   accountScope = nextScope;
   state.dashboard = resource(); state.week = resource(); state.todayWeek = resource(); state.grades = resource(); state.cg = resource(); state.learningReports = {}; state.card = resource(); state.serviceLabels = {};
+  state.learningQuery = ''; state.learningFilter = 'pending'; state.cardMonth = monthNow();
 }
 function applyPreferences(value: unknown): void {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;

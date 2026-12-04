@@ -11,7 +11,7 @@ const output = path.resolve(__dirname, '../outputs');
 fs.mkdirSync(output, { recursive: true });
 const shell = (...args) => execFileSync(adb, ['-s', serial, 'shell', ...args], { encoding: 'utf8', timeout: 20_000 });
 let browser;
-const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 seconds'); process.exit(1); }, 100_000);
+const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 150 seconds'); process.exit(1); }, 150_000);
 
 (async () => {
   browser = await chromium.connectOverCDP(process.env.NEU_ANDROID_CDP || 'http://127.0.0.1:9247', { timeout: 10_000, noDefaults: true });
@@ -30,12 +30,28 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     }
   }
   let blocked = 0, calendarSeen = 0, releaseCalendar, holdCalendar = false;
+  let httpErrorAttempts = 0;
+  let nativeDumpCleanupFailures = 0;
   const requests = [], documentUserAgents = [];
-  const tapNative = (pattern, description) => {
-    shell('uiautomator', 'dump', '/sdcard/neu-mobile-smoke.xml');
+  const nativeHierarchy = () => {
+    const remoteFile = '/sdcard/neu-mobile-smoke.xml';
+    shell('rm', '-f', remoteFile);
+    try { shell('uiautomator', 'dump', '--compressed', remoteFile); }
+    catch (error) {
+      // Android 36 can kill the dumper during cleanup after writing its result.
+      // Require that exact condition, then validate the fresh file below.
+      if (error.status !== 137 || !String(error.stdout).includes(`dumped to: ${remoteFile}`)) throw error;
+      nativeDumpCleanupFailures++;
+    }
     const xmlFile = path.join(output, 'mobile-native-controls.xml');
-    execFileSync(adb, ['-s', serial, 'pull', '/sdcard/neu-mobile-smoke.xml', xmlFile], { stdio: 'ignore', timeout: 10_000 });
-    const node = fs.readFileSync(xmlFile, 'utf8').match(/<node\b[^>]*>/g)?.find(node => pattern.test(node));
+    execFileSync(adb, ['-s', serial, 'pull', remoteFile, xmlFile], { stdio: 'ignore', timeout: 10_000 });
+    const xml = fs.readFileSync(xmlFile, 'utf8');
+    assert.match(xml, /<hierarchy\b/);
+    assert.match(xml, /<\/hierarchy>\s*$/, 'native control dump must be complete and from this invocation');
+    return xml;
+  };
+  const tapNative = (pattern, description) => {
+    const node = nativeHierarchy().match(/<node\b[^>]*>/g)?.find(node => pattern.test(node));
     assert.ok(node, description);
     const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
     assert.ok(bounds);
@@ -48,7 +64,10 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
       requests.push(url.origin + url.pathname);
       if (route.request().isNavigationRequest()) documentUserAgents.push(route.request().headers()['user-agent']);
       if (!['pass.neu.edu.cn', 'jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com', 'webvpn.neu.edu.cn'].includes(url.host)) { blocked++; await route.abort(); return; }
-      if (url.pathname.endsWith('schoolCalendars.do')) {
+      if (url.pathname.endsWith('native-http-error')) {
+        httpErrorAttempts++;
+        await route.fulfill({ status: httpErrorAttempts === 1 ? 503 : 200, contentType: 'text/html', body: '<!doctype html><title>Retry fixture</title><p>Native retry fixture</p>' });
+      } else if (url.pathname.endsWith('schoolCalendars.do')) {
         calendarSeen++;
         if (holdCalendar) await new Promise(resolve => { releaseCalendar = resolve; });
         await route.fulfill({ json: { success: true, datas: [{ itemCode: 'fixture-term', itemName: '离线学期', selected: 'true' }] } }).catch(() => {});
@@ -140,6 +159,27 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   });
   await service.locator('#clipboard-fixture').press('Control+V'); // Paste from emulator clipboard only.
   await service.waitForFunction(() => document.querySelector('#clipboard-fixture').value === location.href);
+
+  // A real user-activated new-window link reuses the authorized service view.
+  const popupUrl = 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/native-popup';
+  await service.evaluate(url => { const link = document.createElement('a'); link.href = url; link.target = '_blank'; link.id = 'popup-link'; link.textContent = 'Popup fixture'; document.body.append(link); }, popupUrl);
+  await service.locator('#popup-link').click();
+  await service.waitForURL(popupUrl);
+  await service.waitForLoadState('domcontentloaded');
+  assert.ok(!service.isClosed(), 'popup navigates within the original service WebView');
+  await service.evaluate(() => { const link = document.createElement('a'); link.href = 'https://example.org/denied-popup'; link.target = '_blank'; link.id = 'denied-popup'; link.textContent = 'Denied popup'; document.body.append(link); });
+  await service.locator('#denied-popup').click();
+  await service.waitForTimeout(300);
+  assert.equal(service.url(), popupUrl, 'untrusted popup does not replace the current page');
+  assert.ok(!requests.some(url => url.includes('example.org/denied-popup')), 'untrusted popup never reaches transport');
+  await service.goto('https://jwxt.neu.edu.cn/jwapp/sys/homeapp/native-http-error');
+  tapNative(/text="网页返回 HTTP 503/, 'main document HTTP failure is visible');
+  tapNative(/content-desc="重新加载"/, 'native retry action exists');
+  await service.waitForFunction(() => document.title === 'Retry fixture');
+  for (let i = 0; i < 40 && httpErrorAttempts < 2; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(httpErrorAttempts, 2, 'retry actually sends another document request');
+  await service.waitForLoadState('domcontentloaded');
+  await service.goto('https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html');
 
   // Return through the actual Android native control. The authenticated document
   // must survive while the user starts fixed-script sync from the app.
@@ -273,8 +313,8 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   const result = {
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
-    browser: browser.version(), nativeToolbar: { densityDpi: density, buttonHeightPx: toolBounds.height }, interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment', 'native UA toggle updates navigator and request headers, restores device UA, retains Cookies', 'native copy action pastes current URL through emulator clipboard', 'native authentication navigation rejects external platform, campus HTTP and nonstandard TLS port'],
+    browser: browser.version(), nativeDumpCleanupFailures, nativeToolbar: { densityDpi: density, buttonHeightPx: toolBounds.height }, interceptedRequests: requests, blockedOtherRequests: blocked,
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment', 'native UA toggle updates navigator and request headers, restores device UA, retains Cookies', 'native copy action pastes current URL through emulator clipboard', 'native authentication navigation rejects external platform, campus HTTP and nonstandard TLS port', 'user-activated popup reuses service view and untrusted popup makes no request', 'native HTTP error label and real retry navigation'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));

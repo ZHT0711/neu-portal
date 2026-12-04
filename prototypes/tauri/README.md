@@ -26,7 +26,7 @@ iOS 自定义桥位于 `src-tauri/ios/`，通过 Swift Package 链接。`gen/app
 
 ## 已实现与待验证范围
 
-客户端包含密码认证/短信挑战与官方网页认证入口、加密会话、线路选择、门户首页/课表/服务目录、成绩/校园卡/学习任务的接口或固定网页采集、偏好/主题/辅助功能和离线演示。原生服务页返回主应用时保留文档供同步，显式关闭或替换使旧采集失效并释放视图。
+客户端包含密码认证/短信挑战与官方网页认证入口、加密会话、线路选择、门户首页/课表/服务目录、成绩/校园卡/学习任务的接口或固定网页采集、偏好/主题/辅助功能和离线演示。原生服务页返回主应用时保留文档供同步，显式关闭或替换使旧采集失效并释放视图。Android/iOS补齐加载进度、主文档错误提示与重试、校验后的新窗口链接在原服务页打开；Android临时弹窗不请求网络或执行远程脚本。
 
 成绩页支持直接读取及教务网页补充同步，失败学期保留旧成绩并提示；网页同步结果通过固定解析器写入加密成绩缓存。校园卡显示部分失败警告、流水终端、交易后余额和手续费，切月只选择账期，点击同步才访问官方页面。
 
@@ -55,4 +55,4 @@ PowerShell 请用 `$env:NEU_PREVIEW_URL = 'http://127.0.0.1:1422'` 设置环境�
 
 `NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh` 安装 Android APK，运行原生 WebView 拦截夹具与独立 Rust 公开 HTTPS 请求；脚本只接受明确指定的隔离模拟器。`tools/run-ios-smoke.sh` 在一次性 macOS CI runner 创建新模拟器，验证安装、稳定进程、主页面 DOM 就绪和非空白截图，结束删除该模拟器。就绪诊断仅在测试进程显式设置 `NEU_IOS_STARTUP_DIAGNOSTICS=1` 时执行固定 DOM 检查，不记录页面文本或凭据。截图检查只排除空白画面，不代替业务操作验收。
 
-CI 在 `.github/workflows/tauri-parity.yml`。验证范围、产物哈希和已发现反例见根目录 `outputs/tauri-mobile-webview-20261204.md`、`outputs/tauri-invariants-20261203.md`。本目录 `outputs/` 保存本地日志，不纳入源码。共享采集脚本改动也会触发 Tauri CI；CG 和学习通专用扩展保留在本子工程中。
+CI 在 `.github/workflows/tauri-parity.yml`，按当前维护要求统一承担编译与测试。Windows任务额外构建应用并上传 `windows-tauri-application`（EXE及提交/大小/SHA-256清单）；`windows-ui-evidence`保存UI结果与截图。验证范围、产物哈希和已发现反例见根目录 `outputs/tauri-mobile-webview-20261204.md`、`outputs/tauri-invariants-20261203.md`。本目录 `outputs/` 保存本地日志，不纳入源码。共享采集脚本改动也会触发 Tauri CI；CG 和学习通专用扩展保留在本子工程中。
