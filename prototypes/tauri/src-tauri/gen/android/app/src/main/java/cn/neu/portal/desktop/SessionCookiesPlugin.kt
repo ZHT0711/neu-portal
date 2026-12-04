@@ -497,7 +497,7 @@ class SessionCookiesPlugin(
     try {
       val uri = URI(raw)
       val host = uri.host?.trimEnd('.')?.lowercase() ?: return false
-      if (host in setOf("pass.neu.edu.cn", "personal.neu.edu.cn", "webvpn.neu.edu.cn") && uri.scheme != "https") return false
+      val identityProtocol = host !in setOf("pass.neu.edu.cn", "personal.neu.edu.cn", "webvpn.neu.edu.cn") || uri.scheme == "https"
       val standardPort = if (uri.scheme == "https") uri.port == -1 || uri.port == 443 else uri.scheme == "http" && (uri.port == -1 || uri.port == 80)
       val neu = host == "neu.edu.cn" || host.endsWith(".neu.edu.cn")
       val approved = listOf("icourse163.org", "chaoxing.com", "moe.gov.cn", "most.gov.cn", "nsfc.gov.cn", "scholar.edu.cn").any { host == it || host.endsWith(".$it") }
@@ -507,7 +507,7 @@ class SessionCookiesPlugin(
         else -> false
       }
       val gateway = host == "ipgw.neu.edu.cn" && uri.scheme == "http" && uri.port == 8800
-      uri.userInfo == null && (standardPort && (neu || approved) || gateway || legacy)
+      uri.userInfo == null && identityProtocol && (standardPort && (neu || approved) || gateway || legacy)
     } catch (_: Exception) { false }
 
   private fun isTrustedUrl(raw: String): Boolean =

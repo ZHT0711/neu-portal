@@ -70,13 +70,13 @@
 | I-34 | 主题、动态 accent、大字、减少动态和窄屏布局不能破坏主要操作 | UI smoke 覆盖 system theme、rose、iOS interface、reduced motion、large text、Android mock accent、390/700px 无溢出 | 检查通过（浏览器/mock native） |
 | I-35 | 合成 Cookie/session 恢复 smoke 不能把测试凭据发往校园网络 | Debug-only `NEU_TAURI_OFFLINE_SMOKE=1` 在会话刷新、门户 profile 请求和统一 transport 入口拒绝网络；synthetic DPAPI 两进程 smoke 使用隔离 identifier/data dir、模拟 WebView 校园响应，验证进程重启后 Cookie metadata 恢复；release 构建该环境开关恒 false | 检查通过（代码路径 + 隔离 fixture） |
 | I-37 | Cookie 值轮换不应丢弃已确认同一账号的缓存；明确的新身份不能继承旧缓存/凭据 | 桌面和移动共用 `LocalStateView`、捕获转换与 `accept_captured_profile`；UID 优先、双空 UID 才回退非空 xgh。密码认证以返回资料而非提交账号判断。SMT 12 个命题的否定均 UNSAT、2 个旧行为反例 SAT，详情见独立证明记录 | SMT 抽象模型已证明；Rust release 45 项与 UI 回归；真实移动设备/校园 SSO 未验证 |
-| I-36 | 并行 dashboard/card-detail 请求中，同一 Cookie 的 Set-Cookie 更新或删除必须按实际处理顺序取最新值，陈旧快照不能覆盖或复活 Cookie | `StoredState.cookie_response_revisions` 只存于运行时且 `serde(skip)`；门户和 WebVPN响应每次 Set-Cookie 更新/过期删除都取得全进程原子序号。fork 合并只接受比 target 更新的序号，删除通过无 cookie 的版本 tombstone 保存；Rust 测试覆盖并发快照按相反顺序回收及刷新/删除冲突，实际响应 Cookie helper 也验证更新/删除打戳 | 归纳不变量：对每个 key，merge 后状态等于已合并分支中最大 revision 对应的 cookie 或删除；45 项 Rust 单测覆盖，但不涵盖服务器行为 |
+| I-36 | 并行 dashboard/card-detail 请求中，同一 Cookie 的 Set-Cookie 更新或删除必须按实际处理顺序取最新值，陈旧快照不能覆盖或复活 Cookie | `StoredState.cookie_response_revisions` 只存于运行时且 `serde(skip)`；门户和 WebVPN响应每次 Set-Cookie 更新/过期删除都取得全进程原子序号。fork 合并只接受比 target 更新的序号，删除通过无 cookie 的版本 tombstone 保存；Rust 测试覆盖并发快照按相反顺序回收及刷新/删除冲突，实际响应 Cookie helper 也验证更新/删除打戳 | SMT单key模型11个命题UNSAT，删除tombstone和u64耗尽两个反例SAT，详见`tauri-cookie-merge-proof-20261204.md`。归纳结论只在全局版本未耗尽且同revision对应同payload等前提下成立；实际u64达到最大值后release可回绕0，此边界未修复。Rust回归覆盖响应顺序反转、刷新/删除，但不涵盖服务器行为 |
 
 ## 5. 已发现的明确反例/不可声称项
 
 1. **整体 100 倍性能没有成立。** 最新 12,062 项 Chromium 真 DOM 基准（1280×900）挂载 787.609 ms、54 项挂载、热搜 dispatch 中位数 0.4 ms、dispatch-to-two-RAF 中位数 27.2 ms/p95 36.7 ms；纯搜索 no-match 短查询索引约 0.9 μs 对完整扫描约 20.96 ms，但这是领域微基准，不能推出全应用 100 倍。与上一回合类似负载数据有波动，不构成稳定的 100× 证明。
-2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重后的工作树34,296行，Flutter `lib`为14,415行，Tauri含原生/工具12,768行。此前移动阶段34,786行；随后增加iOS/认证协议检查并删除622行重复脚本，当前净减少490行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
-3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。iOS目前仅有Swift语法解析，云构建门禁结果另行记录；不能据此声称移动SSO持久化始终有效。
+2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重及Cookie证明后的工作树34,378行，Flutter `lib`为14,415行，Tauri含原生/工具12,850行。此前移动阶段34,786行；随后增加iOS/认证协议检查和Cookie证明并删除622行重复脚本，当前净减少408行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
+3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。提交5af371a的iOS simulator完整编译/链接通过；提交97b3699的fresh simulator安装、启动、8秒进程存活和主界面截图已通过，仍不证明真实校园业务；不能据此声称移动SSO持久化始终有效。
 4. **浏览器迁移仍不完整。** Windows隔离桌面smoke已验证导航/刷新/复制/关闭和remote IPC隔离；Android 36原生WebView验证返回后同步、系统返回键、同URL替换与关闭隔离。UA、权限、新窗口、系统外部浏览器、HTTP/HTTPS组合、真实手机/校园认证以及iOS运行仍未完整验证。Android构建的Gradle任务另发现硬编码旧项目CLI绝对路径，现改为当前仓库的Node依赖；构建通过不能代替上述运行验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。
 
@@ -99,4 +99,4 @@ cargo test --release --features tauri/custom-protocol --manifest-path prototypes
 
 ## 7. 结论
 
-在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25部分验证，I-38/I-39/I-40有Android运行夹具或公开HTTPS请求的反例/修复证据，远端校园协议、真实手机、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对有界 Cookie fork 状态合并的归纳不变量；I-03/I-10/I-37 的身份/键过滤抽象模型有 SMT 证明，Rust/UI 对应关系由回归与审阅检查，未机械证明。二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。
+在目前盘点的代码边界内，I-01--I-24、I-26--I-37 有代码检查和回归证据；I-25部分验证，I-38/I-39/I-40有Android运行夹具或公开HTTPS请求的反例/修复证据，远端校园协议、真实手机、完整迁移和其它未盘点边界仍有证据缺口。I-36 是对单key Cookie fork 状态合并在无溢出等前提下的SMT归纳模型，u64耗尽是已知反例；I-03/I-10/I-37 的身份/键过滤抽象模型有 SMT 证明，Rust/UI 对应关系由回归与审阅检查，未机械证明。二者都不证明网络端真实 Cookie/SSO 语义；此清单不是完备的形式化不变量全集。第 5 节列出的反例真实存在，当前不能调用目标完成门禁，也不能把本文件本身当成“所有隐式不变量已形式化证明”。

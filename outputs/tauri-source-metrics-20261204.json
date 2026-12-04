@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "97b369921d0b0a0f0b927788f5fe5a1351221634",
+  "headAtMeasurement": "734d6f80f4ea1516a26c3aaa92657b27b90d165d",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -533,9 +533,9 @@
   "current": {
     "ref": "working-tree",
     "repository": {
-      "files": 134,
-      "rawLines": 34296,
-      "bytes": 1430356
+      "files": 135,
+      "rawLines": 34378,
+      "bytes": 1434857
     },
     "flutterLib": {
       "files": 35,
@@ -543,9 +543,9 @@
       "bytes": 526367
     },
     "tauriClientWithNativeAndTools": {
-      "files": 51,
-      "rawLines": 12768,
-      "bytes": 631885
+      "files": 52,
+      "rawLines": 12850,
+      "bytes": 636386
     },
     "files": [
       {
@@ -893,8 +893,8 @@
       {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/SessionCookiesPlugin.kt",
         "lines": 554,
-        "bytes": 20852,
-        "sha256": "c1554daaf8468758e34be24bfc5da2673d1af8e0d3252a2af5c112a771da5841"
+        "bytes": 20878,
+        "sha256": "c6a175b8e4a93599d14254b4a46a9af05ab950da423620d95d95d2d80dfd79f4"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/build.gradle.kts",
@@ -1099,6 +1099,12 @@
         "lines": 83,
         "bytes": 3950,
         "sha256": "9ad706d87dc93807ed12e5f97b45124df268c18de409acabf2200acc6e93a5d5"
+      },
+      {
+        "path": "prototypes/tauri/tools/prove-cookie-merge.py",
+        "lines": 82,
+        "bytes": 4475,
+        "sha256": "5d0f69ad8e59a10f2f0d0e37d4091eb176167cb12ce7862591321e8dab3007ea"
       },
       {
         "path": "prototypes/tauri/tools/run-ios-smoke.sh",
@@ -1354,6 +1360,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.706693207265489,
+  "repositoryReductionFraction": -0.7107738243344115,
   "halfRepositoryAchieved": false
 }

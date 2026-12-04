@@ -37,7 +37,9 @@ iOS实际链接器报`Undefined symbols for architecture arm64: _init_plugin_ses
 
 本次Windows严格release回归45项通过；提交`5af371a69397e1ec66d8a60267046b8a4f51d38a`的[CI 47255313943](https://github.com/ZHT0711/neu-portal/actions/runs/47255313943)已完成，Windows、Android、账号证明和iOS simulator完整编译/链接均成功，Xcode日志包含`BUILD SUCCEEDED`。该结果尚未涵盖iOS实际启动，新增fresh simulator安装/启动/进程存活及截图门禁将另行执行。
 
-继续审计发现原`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与认证域不降级的记录冲突；已先运行新增回归并观察失败，再修复Rust/Android/iOS三端服务导航规则。Rust严格release测试46项全部通过，包含三个认证域的大小写/末尾点变体、正常教务HTTP与精确网关端口。Android入口运行回归和iOS启动门禁尚待下一次CI，不预先判定通过。
+继续审计发现原`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与认证域不降级的记录冲突；已先运行新增回归并观察失败，再修复Rust/Android/iOS三端服务导航规则。Rust严格release测试46项全部通过，包含三个认证域的大小写/末尾点变体、正常教务HTTP与精确网关端口。提交97b3699的Android云构建发现Kotlin表达式函数内新增显式return不合法，现改为最终布尔条件，本机`:app:compileUniversalDebugKotlin`已成功，修正版本的完整云端APK与smoke仍待验证。
+
+提交97b3699的[CI 47256349279](https://github.com/ZHT0711/neu-portal/actions/runs/47256349279)中iOS构建及实际安装启动均已成功：一次性iPhone模拟器`19F09E95-A66B-449A-B487-3353698EF82E`，bundle `cn.neu.portal.desktop`，PID12904在8秒观察窗口前后相同。启动截图SHA-256为`331502d4b75c8f47f46a1bf963c8a29cca79405e1832a263542f16c1d0d9748d`，下载后人工检查确认主界面、中文和底栏渲染。该测试没有执行真实校园认证或其他业务，也不代表该次全部CI成功（Android上述编译问题仍在该旧提交）。
 
 ## 范围限制
 
