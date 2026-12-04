@@ -371,12 +371,13 @@ private final class SessionLoginController: UIViewController {
 
   public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-    guard let url = navigationAction.request.url,
-          Self.isAllowedServiceURL(url) else {
+    guard let url = navigationAction.request.url else {
       decisionHandler(.cancel)
       return
     }
-    decisionHandler(.allow)
+    let allowed = webView === loginWebView ? Self.isTrustedPortalURL(url)
+      : webView === serviceWebView && Self.isAllowedServiceURL(url)
+    decisionHandler(allowed ? .allow : .cancel)
   }
 
   private func contextualWebView(_ invoke: Invoke) -> WKWebView? {
@@ -490,7 +491,8 @@ private final class SessionLoginController: UIViewController {
   }
 
   private static func isTrustedPortalURL(_ url: URL) -> Bool {
-    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+    guard url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
+          url.user == nil, url.password == nil,
           let host = url.host?.lowercased() else { return false }
     return host == "neu.edu.cn" || host.hasSuffix(".neu.edu.cn")
   }

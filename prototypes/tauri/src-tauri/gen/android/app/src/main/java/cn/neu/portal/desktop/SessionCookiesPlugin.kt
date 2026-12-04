@@ -100,7 +100,7 @@ class SessionCookiesPlugin(
                 override fun shouldOverrideUrlLoading(
                   view: WebView,
                   request: WebResourceRequest,
-                ): Boolean = !isTrustedUrl(request.url.toString())
+                ): Boolean = !isTrustedPortalUrl(request.url.toString())
               }
           }
         val close = Button(activity).apply { text = "完成并返回应用" }
@@ -561,6 +561,10 @@ class SessionCookiesPlugin(
     } catch (_: Exception) {
       false
     }
+
+  // Cookie reads include learning platforms; the authentication window stays on campus origins.
+  private fun isTrustedPortalUrl(raw: String): Boolean =
+    isTrustedUrl(raw) && URI(raw).host.lowercase().let { it == "neu.edu.cn" || it.endsWith(".neu.edu.cn") }
 
   private fun isTrustedLoginUrl(raw: String): Boolean =
     try {

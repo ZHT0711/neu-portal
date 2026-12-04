@@ -6,13 +6,14 @@
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "b1b81271b82d1712b7947ba9bab9c904470cb201455ebd2f8bbcd3790ebc886b",
+    "installedApkSha256": "f0500ac179025c8c8af680ce214284db2831217cf88963155d80394558180f65",
     "browser": "133.0.6943.137",
     "nativeToolbar": {
       "densityDpi": 420,
       "buttonHeightPx": 126
     },
     "interceptedRequests": [
+      "https://pass.neu.edu.cn/tpass/login",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
@@ -48,20 +49,21 @@
       "logout clears uncaptured native webpage Cookies",
       "native WebVPN selection and direct unwrapping preserve query and fragment",
       "native UA toggle updates navigator and request headers, restores device UA, retains Cookies",
-      "native copy action pastes current URL through emulator clipboard"
+      "native copy action pastes current URL through emulator clipboard",
+      "native authentication navigation rejects external platform, campus HTTP and nonstandard TLS port"
     ]
   },
   "network": {
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 1103,
+    "elapsedMs": 1094,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
   "strictAndroidCliBuildPassed": true,
   "instrumentationBuildExit": 0,
   "mobileSmokeScriptExit": 0,
-  "apkBytes": 402076264,
+  "apkBytes": 402076344,
   "androidPolicy": {
     "installedPolicyTestPassed": true,
     "test": "NetworkPolicyTest",
@@ -75,23 +77,32 @@
     "scope": "Android36 installed debug APK NetworkSecurityPolicy query plus release merged manifest check; no real legacy campus server request"
   },
   "ios": {
-    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
-    "ci": 47263416268,
+    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
+    "ci": 47265963235,
     "buildSucceeded": true,
     "runtime": {
       "passed": true,
-      "simulator": "932012B3-3EB3-43A9-AEDB-476331ACE6F1",
+      "simulator": "DABF852C-7608-40F2-A3D4-1375F95C5F3B",
       "bundle": "cn.neu.portal.desktop",
-      "pid": 22124,
+      "pid": 12899,
       "observationSeconds": 8,
-      "screenshotSha256": "9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df",
+      "screenshotSha256": "de76c824668871bd662bb906c6223edcb873ff06d6c1f004c000dc21cdb216c3",
       "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+    },
+    "metadata": {
+      "passed": true,
+      "webContentHttpAllowed": true,
+      "usageDescriptions": {
+        "NSCameraUsageDescription": "允许校园网页在您授权后使用摄像头进行拍照、扫码或视频。",
+        "NSMicrophoneUsageDescription": "允许校园网页在您授权后使用麦克风进行录音或音视频通话。",
+        "NSLocationWhenInUseUsageDescription": "允许校园网页在您授权后获取当前位置，用于定位、签到等功能。"
+      },
+      "scope": "Built Info.plist metadata only; no permission grant or campus HTTP runtime assertion"
     }
   },
   "windows": {
-    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
-    "ci": 47263416268,
-    "job": 144808940329,
+    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
+    "ci": 47265963235,
     "rustReleaseTests": 51,
     "domainTests": 28,
     "uiSmokePassed": true
@@ -147,10 +158,11 @@
     "scope": "Android36 intercepted pages, shared route helpers, no school credentials or proof of all network transitions"
   },
   "lastValidatedBaseCi": {
-    "commit": "755c7c649ecf7e0cbe1388de5983e328423121c1",
-    "ci": 47263416268,
+    "commit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce",
+    "ci": 47265963235,
     "allFourJobsSuccessful": true,
-    "includesNewMenuAndIosOverlay": false
+    "includesNewMenuAndIosOverlay": true,
+    "includesAuthenticationHardening": false
   },
   "mobileTools": {
     "androidRuntimePassed": true,
@@ -163,10 +175,30 @@
     ],
     "externalBrowserOsDispatchTested": false,
     "iosSwiftSyntaxParsed": true,
-    "iosNewCodeCompiled": false,
     "iosMetadataSourceParsed": true,
-    "iosBuiltMetadataVerified": false,
+    "iosBuiltMetadataVerified": true,
     "iosToolsRuntimeTested": false,
-    "scope": "Isolated Android36 native controls and intercepted pages; iOS requires new CI compile/metadata verification and separate real business interaction tests"
+    "scope": "Android36 native controls/intercepted pages; iOS tools compiled and final Info.plist checked in 20b9c2c CI, no iOS menu, permission or campus HTTP business operation assertions",
+    "iosToolsCodeCompiled": true,
+    "iosToolsCompiledCommit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce"
+  },
+  "authenticationNavigation": {
+    "rustCounterexample": "https://pass.neu.edu.cn:4443/tpass/login accepted by the authentication window policy",
+    "rustRedExit": 101,
+    "androidCounterexample": "CAS native fixture actually navigated to https://www.icourse163.org/login-scope-fixture",
+    "androidCounterexampleApkSha256": "b1b81271b82d1712b7947ba9bab9c904470cb201455ebd2f8bbcd3790ebc886b",
+    "androidRedExit": 1,
+    "iosSourceCounterexample": "Login navigation reused service policy, which allows legacy campus HTTP",
+    "androidGreenExit": 0,
+    "windowsGreenExit": 0,
+    "windowsStrictTests": 52,
+    "androidRuntimeDeniedTargets": [
+      "https://www.icourse163.org/login-scope-fixture",
+      "http://jwxt.neu.edu.cn/login-scope-fixture",
+      "https://pass.neu.edu.cn:4443/login-scope-fixture"
+    ],
+    "iosHardeningCompiled": false,
+    "iosNavigationRuntimeTested": false,
+    "scope": "Concrete Rust assertion and Android native runtime counterexamples; finite intercepted denial cases after fix, not a proof over all platform navigation traces"
   }
 }

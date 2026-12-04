@@ -419,6 +419,7 @@ pub(crate) fn absorb_response_cookie(state: &mut StoredState, origin: &Url, raw:
 
 fn is_trusted_portal_url(url: &Url) -> bool {
     if url.scheme() != "https"
+        || url.port_or_known_default() != Some(443)
         || !url.username().is_empty()
         || url.password().is_some()
         || url.host_str().is_none()
@@ -1883,6 +1884,27 @@ mod tests {
         assert!(!is_trusted_portal_url(
             &Url::parse("https://example.com/").unwrap()
         ));
+    }
+
+    #[test]
+    fn authentication_navigation_requires_standard_https_origins() {
+        for raw in [
+            "https://pass.neu.edu.cn/tpass/login",
+            "https://personal.neu.edu.cn:443/portal",
+            "https://webvpn.neu.edu.cn/",
+        ] {
+            assert!(is_trusted_portal_url(&Url::parse(raw).unwrap()), "{raw}");
+        }
+        for raw in [
+            "https://pass.neu.edu.cn:4443/tpass/login",
+            "https://personal.neu.edu.cn:8443/portal",
+            "https://webvpn.neu.edu.cn:4443/",
+            "http://jwxt.neu.edu.cn/",
+            "https://user:secret@pass.neu.edu.cn/",
+            "https://www.icourse163.org/",
+        ] {
+            assert!(!is_trusted_portal_url(&Url::parse(raw).unwrap()), "{raw}");
+        }
     }
 
     #[test]

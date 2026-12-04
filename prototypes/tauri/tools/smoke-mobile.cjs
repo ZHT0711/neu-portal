@@ -47,7 +47,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
       const url = new URL(route.request().url());
       requests.push(url.origin + url.pathname);
       if (route.request().isNavigationRequest()) documentUserAgents.push(route.request().headers()['user-agent']);
-      if (!['jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com', 'webvpn.neu.edu.cn'].includes(url.host)) { blocked++; await route.abort(); return; }
+      if (!['pass.neu.edu.cn', 'jwxt.neu.edu.cn', 'www.icourse163.org', 'mooc1.chaoxing.com', 'webvpn.neu.edu.cn'].includes(url.host)) { blocked++; await route.abort(); return; }
       if (url.pathname.endsWith('schoolCalendars.do')) {
         calendarSeen++;
         if (holdCalendar) await new Promise(resolve => { releaseCalendar = resolve; });
@@ -59,6 +59,32 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
       }
     });
   }
+  // The authentication window has a narrower scope than the service browser.
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_cas_login'));
+  try {
+    let login;
+    for (let i = 0; i < 60; i++) {
+      login = pages().find(p => p.url().startsWith('https://pass.neu.edu.cn/'));
+      if (login) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(login, 'native CAS window is inspectable');
+    await login.waitForLoadState('domcontentloaded');
+    const original = login.url();
+    for (const forbidden of ['https://www.icourse163.org/login-scope-fixture', 'http://jwxt.neu.edu.cn/login-scope-fixture', 'https://pass.neu.edu.cn:4443/login-scope-fixture']) {
+      const escaped = login.waitForURL(forbidden, { timeout: 2000 }).then(() => true, error => {
+        if (error.name === 'TimeoutError') return false;
+        throw error;
+      });
+      await login.evaluate(url => { location.href = url; }, forbidden);
+      assert.equal(await escaped, false, `authentication navigation rejects ${forbidden}`);
+      assert.equal(login.url(), original, 'rejected auth navigation keeps original page');
+      assert.ok(!requests.includes(forbidden), 'rejected authentication navigation never reaches the fixture transport');
+    }
+  } finally {
+    await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('clear_local_session'));
+  }
+
   const label = await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', {
     name: '离线采集验证', url: 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html',
   }));
@@ -248,7 +274,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
     browser: browser.version(), nativeToolbar: { densityDpi: density, buttonHeightPx: toolBounds.height }, interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment', 'native UA toggle updates navigator and request headers, restores device UA, retains Cookies', 'native copy action pastes current URL through emulator clipboard'],
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies', 'native WebVPN selection and direct unwrapping preserve query and fragment', 'native UA toggle updates navigator and request headers, restores device UA, retains Cookies', 'native copy action pastes current URL through emulator clipboard', 'native authentication navigation rejects external platform, campus HTTP and nonstandard TLS port'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));

@@ -1,13 +1,13 @@
-# Android 原生采集与 TLS 验证
+# 移动原生浏览器、采集与网络验证
 
 日期：2026-12-04。工程：`prototypes/tauri`。本报告对应本次移动端采集/TLS工作树；提交SHA与云端结果另行追加。未使用真实校园账号。
 
 ## 本机产物与结果
 
 - Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
-- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，402,076,264 bytes，SHA-256 `B1B81271B82D1712B7947BA9BAB9C904470CB201455EBD2F8BBCD3790EBC886B`。安装后的`base.apk`哈希与该构建一致。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，402,076,344 bytes，SHA-256 `F0500AC179025C8C8AF680CE214284DB2831217CF88963155D80394558180F65`。安装后的`base.apk`哈希与该构建一致。
 - 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
-- Windows严格release回归现为51项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
+- Windows严格release回归现为52项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
 
 ## 原生 WebView 夹具
 
@@ -21,7 +21,7 @@
 
 修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
 
-同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,103 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,094 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
 
 ## 复现与证据
 
@@ -73,13 +73,21 @@ Android/iOS原生服务窗口新增工具菜单：桌面版切换、复制当前
 
 Android36完整回归实际点击菜单：navigator.userAgent与后续导航请求User-Agent同时切到桌面，再恢复为Android16/WebView133的原始字符串；两次均保留合成Cookie。复制通过WebView的实际粘贴操作读取当前完整地址。首轮测试使用adb input keycombination未注入有效粘贴，改用CDP键盘Control+V后完整重跑通过，不以无断言的UI点击替代复制结果。只访问隔离模拟器剪贴板，不触碰Windows剪贴板。另修复原工具栏52px误作dp：现48dp，在420dpi模拟器实测126px。
 
-源iOS overlay复制原Flutter的WebContent HTTP例外及camera/mic/location用途说明，使用bundle.iOS.infoPlist接入，安装脚本检查最终app/Info.plist是否合并，输出ios-web-policy.json。当前仅源plist解析、tauri info配置检查、bash语法和Swift语法检查通过；新Swift代码必须经过macOS CI类型检查/链接，新metadata还未有构建产物验证。即使metadata检查成功，也不代表权限授权、旧校园HTTP或工具菜单已在iOS实际运行。
+源iOS overlay复制原Flutter的WebContent HTTP例外及camera/mic/location用途说明，使用bundle.iOS.infoPlist接入，安装脚本检查最终app/Info.plist是否合并，输出ios-web-policy.json。提交20b9c2c的macOS CI已完成菜单Swift代码类型检查/链接，安装脚本验证最终app/Info.plist确实包含WebContent HTTP例外及三项用途说明，并完成模拟器安装/启动。metadata检查不代表权限授权、旧校园HTTP或工具菜单已在iOS实际操作；后续认证导航修复须跟随新提交另验。
 
 本轮本机日志：native-tools-final-build.log/.err、native-tools-mobile-smoke.log（exit0）、native-tools-windows-tests.log。APK哈希见上文。Android/iOS系统外部浏览器的实际OS分派尚未断言，iOS工具菜单业务操作未测。
 
+## 认证窗口独立导航策略
+
+新增严格Rust回归首先失败于`https://pass.neu.edu.cn:4443/tpass/login`（exit101）：桌面登录导航只检查HTTPS校园host，没有标准端口条件。Android在20b9c2c APK上实际打开CAS夹具后，跳转`https://www.icourse163.org/login-scope-fixture`成功，新增断言失败（exit1）。代码检查还发现iOS将登录和业务导航都交给允许校园HTTP的服务规则；该项是源码反例，没有声称已在iOS实际跳转。
+
+现桌面认证URL要求HTTPS/443校园域，Android单独校验校园认证导航，iOS按当前login/service WebView身份选择对应策略并拒绝旧视图导航。学习平台会话读取通过自身校验入口。修复后的本机严格Windows52项通过（exit0），新APK的完整Android脚本exit0：CAS窗口分别尝试外部学习平台、校园HTTP和认证域非标准TLS端口，均保持原登录地址且不产生这些目标的请求；工具菜单、采集生命周期、退出清理、线路还原及独立HTTPS仍通过。
+
+红/绿日志为`auth-navigation-red.log`（Rust）、`auth-navigation-mobile-red.log`、`auth-navigation-mobile-green.log`和`auth-navigation-windows-green.log`。新iOS认证导航业务尚未运行验证；新Swift代码需对应新提交的macOS编译验证。
+
 ## 最新已完成的云端基线
 
-提交755c7c649ecf7e0cbe1388de5983e328423121c1的[CI 47263416268](https://github.com/ZHT0711/neu-portal/actions/runs/47263416268)已完成，Windows、Android、账号/Cookie模型和iOS四job全部成功。新iOS启动证据：一次性模拟器932012B3-3EB3-43A9-AEDB-476331ACE6F1，PID22124在8秒前后相同，截图SHA-256为9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df，下载检查主界面/中文/底栏可见。此已完成基线包含退出/传输/线路修复，但不包含本节新增工具菜单和iOS overlay，后者须由新提交CI独立验证。
+提交755c7c649ecf7e0cbe1388de5983e328423121c1的[CI 47263416268](https://github.com/ZHT0711/neu-portal/actions/runs/47263416268)已完成，Windows、Android、账号/Cookie模型和iOS四job全部成功。新iOS启动证据：一次性模拟器932012B3-3EB3-43A9-AEDB-476331ACE6F1，PID22124在8秒前后相同，截图SHA-256为9e73a65c9dc1359abaa3c9fad501066b7116c488dbcff4f16bc5ca26ed3487df，下载检查主界面/中文/底栏可见。此已完成基线包含退出/传输/线路修复。随后提交20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce的[CI 47265963235](https://github.com/ZHT0711/neu-portal/actions/runs/47265963235)也已四job全部成功，覆盖工具菜单及iOS overlay：实际app字段检查通过，一次性模拟器DABF852C-7608-40F2-A3D4-1375F95C5F3B，PID12899在8秒前后相同，截图SHA-256为de76c824668871bd662bb906c6223edcb873ff06d6c1f004c000dc21cdb216c3。此第二基线不含上述后续认证导航修复，不能用来证明新提交通过。
 
 ## 范围限制
 
