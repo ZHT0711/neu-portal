@@ -162,6 +162,13 @@ class SessionCookiesPlugin(
         val forward = Button(activity).apply { text = "›"; contentDescription = "前进"; isEnabled = false }
         val reload = Button(activity).apply { text = "↻"; contentDescription = "重新加载" }
         val more = Button(activity).apply { text = "⋯"; contentDescription = "浏览器工具" }
+        val loading = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; contentDescription = "网页加载进度" }
+        val errorMessage = TextView(activity).apply { visibility = android.view.View.GONE; setTextColor(Color.rgb(162, 84, 71)); setPadding(16, 8, 16, 8) }
+        var failedDocumentUrl: String? = null
+        fun clearLoadError() {
+          failedDocumentUrl = null
+          errorMessage.visibility = android.view.View.GONE
+        }
         val mobileUserAgent = webView.settings.userAgentString
         var desktopMode = false
         more.setOnClickListener {
@@ -174,6 +181,7 @@ class SessionCookiesPlugin(
               if (serviceWebView !== webView || current == null || !isAllowedServiceUrl(current)) return@setOnMenuItemClickListener false
               when (item.itemId) {
                 1 -> {
+                  clearLoadError()
                   desktopMode = !desktopMode
                   webView.settings.userAgentString = if (desktopMode) "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" else mobileUserAgent
                   webView.reload()
@@ -200,8 +208,6 @@ class SessionCookiesPlugin(
           addView(reload, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
           addView(more, LinearLayout.LayoutParams(0, toolbarHeight, 1f))
         }
-        val loading = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; contentDescription = "网页加载进度" }
-        val errorMessage = TextView(activity).apply { visibility = android.view.View.GONE; setTextColor(Color.rgb(162, 84, 71)); setPadding(16, 8, 16, 8) }
         val popups = mutableSetOf<WebView>()
         val layout = LinearLayout(activity).apply {
           orientation = LinearLayout.VERTICAL
@@ -231,11 +237,12 @@ class SessionCookiesPlugin(
         // Retain the authenticated document while the user returns to the app
         // to request its fixed-script sync; closeService/replacement releases it.
         close.setOnClickListener { dialog.hide() }
-        back.setOnClickListener { if (webView.canGoBack()) webView.goBack() }
-        forward.setOnClickListener { if (webView.canGoForward()) webView.goForward() }
-        reload.setOnClickListener { webView.reload() }
-        fun showLoadError(message: String) {
+        back.setOnClickListener { if (webView.canGoBack()) { clearLoadError(); webView.goBack() } }
+        forward.setOnClickListener { if (webView.canGoForward()) { clearLoadError(); webView.goForward() } }
+        reload.setOnClickListener { clearLoadError(); webView.reload() }
+        fun showLoadError(message: String, url: String) {
           if (serviceWebView !== webView) return
+          failedDocumentUrl = url
           errorMessage.text = "$message · 点击 ↻ 重试"
           errorMessage.visibility = android.view.View.VISIBLE
           loading.visibility = android.view.View.GONE
@@ -253,7 +260,7 @@ class SessionCookiesPlugin(
             popups.add(popup)
             fun finishPopup(destination: String?) {
               if (!popups.remove(popup)) return
-              if (serviceWebView === view && destination != null && isAllowedServiceUrl(destination)) view.loadUrl(destination)
+              if (serviceWebView === view && destination != null && isAllowedServiceUrl(destination)) { clearLoadError(); view.loadUrl(destination) }
               ui.post { popup.stopLoading(); popup.destroy() }
             }
             popup.webViewClient = object : WebViewClient() {
@@ -280,13 +287,17 @@ class SessionCookiesPlugin(
         webView.webViewClient = object : WebViewClient() {
           override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
           override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-            if (serviceWebView === view) errorMessage.visibility = android.view.View.GONE
+            // Chromium can deliver an HTTP error before onPageStarted for the
+            // same document. Retain that error until a retry or a new URL.
+            if (serviceWebView === view && failedDocumentUrl != url) clearLoadError()
+            if (BuildConfig.DEBUG) android.util.Log.i("NEU_BROWSER_RECOVERY", "page started; errorVisible=" + (errorMessage.visibility == android.view.View.VISIBLE))
           }
           override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) showLoadError("网页加载失败")
+            if (request.isForMainFrame) showLoadError("网页加载失败", request.url.toString())
           }
           override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame) showLoadError("网页返回 HTTP ${response.statusCode}")
+            if (BuildConfig.DEBUG) android.util.Log.i("NEU_BROWSER_RECOVERY", "HTTP " + response.statusCode + "; main=" + request.isForMainFrame)
+            if (request.isForMainFrame) showLoadError("网页返回 HTTP ${response.statusCode}", request.url.toString())
           }
           override fun onPageFinished(view: WebView, url: String) {
             back.isEnabled = view.canGoBack()

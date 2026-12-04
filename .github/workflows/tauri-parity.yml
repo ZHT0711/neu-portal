@@ -41,6 +41,49 @@ jobs:
       - name: Prove Cookie merge model and check counterexamples
         run: python prototypes/tauri/tools/prove-cookie-merge.py
 
+  mobile-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/tauri/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: prototypes/tauri
+        run: npm ci
+      - name: Build shared mobile frontend and check domain behavior
+        working-directory: prototypes/tauri
+        run: |
+          npm run build
+          node tools/test-domain.mjs
+      - name: Install Chromium
+        working-directory: prototypes/tauri
+        run: npx playwright install --with-deps chromium
+      - name: Shared frontend UI regressions
+        working-directory: prototypes/tauri
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 1422 > /tmp/neu-vite.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..60}; do
+            if curl --silent --fail http://127.0.0.1:1422/ > /dev/null; then ready=true; break; fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then cat /tmp/neu-vite.log; exit 1; fi
+          NEU_PREVIEW_URL=http://127.0.0.1:1422 node tools/smoke-ui.cjs
+      - name: Upload frontend evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-frontend-evidence
+          path: |
+            prototypes/tauri/outputs/ui-smoke.json
+            prototypes/tauri/outputs/*.png
+
   android-webview:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -159,104 +202,3 @@ jobs:
             prototypes/tauri/outputs/ios-*.json
             prototypes/tauri/outputs/ios-*.log
             prototypes/tauri/outputs/ios-startup.png
-
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: prototypes/tauri/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: prototypes/tauri
-        run: npm ci
-
-      - name: Build frontend
-        working-directory: prototypes/tauri
-        run: npm run build
-
-      - name: Domain regressions
-        working-directory: prototypes/tauri
-        run: node tools/test-domain.mjs
-
-      - name: Install Chromium
-        working-directory: prototypes/tauri
-        run: npx playwright install chromium
-
-      - name: Run preview server
-        working-directory: prototypes/tauri
-        shell: pwsh
-        run: |
-          $server = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev','--','--host','127.0.0.1','--port','1422' -PassThru -WindowStyle Hidden
-          Set-Content -Path "$env:RUNNER_TEMP/tauri-preview.pid" -Value $server.Id
-          $ready = $false
-          for ($i = 0; $i -lt 60; $i++) {
-            try {
-              $response = Invoke-WebRequest 'http://127.0.0.1:1422' -TimeoutSec 1
-              if ($response.StatusCode -eq 200) { $ready = $true; break }
-            } catch {}
-            Start-Sleep -Seconds 1
-          }
-          if (-not $ready) { throw 'Vite preview did not become ready' }
-
-      - name: UI smoke
-        working-directory: prototypes/tauri
-        shell: pwsh
-        run: |
-          $env:NEU_PREVIEW_URL = 'http://127.0.0.1:1422'
-          node tools/smoke-ui.cjs
-
-      - name: Stop preview server
-        if: always()
-        shell: pwsh
-        run: |
-          $pidFile = "$env:RUNNER_TEMP/tauri-preview.pid"
-          if (Test-Path $pidFile) {
-            $serverPid = [int](Get-Content $pidFile)
-            & taskkill.exe /PID $serverPid /T /F 2>$null | Out-Null
-          }
-
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          target: x86_64-pc-windows-msvc
-          cache: true
-          cache-workspaces: prototypes/tauri/src-tauri -> target
-
-      - name: Rust release regressions
-        working-directory: prototypes/tauri/src-tauri
-        run: cargo test --release --features tauri/custom-protocol
-
-      - name: Build Windows application
-        working-directory: prototypes/tauri
-        run: npm run tauri -- build --no-bundle
-
-      - name: Hash Windows application
-        working-directory: prototypes/tauri
-        shell: pwsh
-        run: |
-          $binary = Get-Item src-tauri/target/release/neu-portal-tauri.exe
-          $evidence = @{ commit = '${{ github.sha }}'; file = $binary.Name; bytes = $binary.Length; sha256 = (Get-FileHash $binary.FullName -Algorithm SHA256).Hash }
-          $evidence | ConvertTo-Json | Set-Content -Encoding utf8 outputs/windows-application.json
-
-      - name: Upload Windows application
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-tauri-application
-          path: |
-            prototypes/tauri/src-tauri/target/release/neu-portal-tauri.exe
-            prototypes/tauri/outputs/windows-application.json
-
-      - name: Upload Windows UI evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-ui-evidence
-          path: |
-            prototypes/tauri/outputs/ui-smoke.json
-            prototypes/tauri/outputs/*.png

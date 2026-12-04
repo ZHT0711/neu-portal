@@ -1,7 +1,7 @@
 [package]
 name = "neu-portal-tauri"
 version = "0.1.0"
-description = "A local-first NEU campus services desktop prototype"
+description = "A local-first NEU campus services mobile client"
 authors = ["NEU Portal"]
 edition = "2021"
 

@@ -1,0 +1,15 @@
+{
+  "standaloneArchiveBranch": "archive/windows-desktop-20261205",
+  "standaloneCommit": "09c3393e829be4cdf2b4ed6b53573d51f65037bd",
+  "filesVerified": 73,
+  "lastDesktopCiBranch": "archive/tauri-desktop-last-ci-20261205",
+  "lastDesktopCiCommit": "aa912d94b5cbc733d5b64705d9f2196e9fb34fff",
+  "remoteRefsVerified": true,
+  "excluded": [
+    "outputs",
+    "dist",
+    "node_modules",
+    "src-tauri/target",
+    "src-tauri/gen"
+  ]
+}
