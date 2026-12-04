@@ -105,6 +105,7 @@ jobs:
             prototypes/tauri/outputs/mobile-native-smoke.*
             prototypes/tauri/outputs/mobile-network-smoke.*
             prototypes/tauri/outputs/mobile-network-policy.log
+            prototypes/tauri/outputs/mobile-browser-recovery.log
             prototypes/tauri/outputs/mobile-native-controls.xml
             prototypes/tauri/outputs/mobile-apk.sha256
             prototypes/tauri/outputs/mobile-webview-version.json

@@ -1,0 +1,139 @@
+package cn.neu.portal.desktop
+
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Actual HTTP responses through a loopback-only proxy in the disposable emulator.
+ * CDP fulfill(503) does not reliably trigger Android's onReceivedHttpError.
+ * No campus endpoint is contacted and no production test hook is installed.
+ */
+@RunWith(AndroidJUnit4::class)
+class BrowserRecoveryTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    private fun <T> onMain(action: () -> T): T {
+        val result = AtomicReference<T>()
+        instrumentation.runOnMainSync { result.set(action()) }
+        return result.get()
+    }
+
+    private fun descendants(view: View): List<View> = listOf(view) +
+        if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
+
+    private fun views(): List<View> = WindowInspector.getGlobalWindowViews().flatMap { descendants(it) }
+
+    private fun mainView(): WebView? = views().filterIsInstance<WebView>().firstOrNull {
+        val host = try { URI(it.url ?: "").host } catch (_: Exception) { null }
+        host == "tauri.localhost" || host == "localhost"
+    }
+
+    private fun awaitUi(description: String, predicate: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (System.nanoTime() < deadline) {
+            if (onMain(predicate)) return
+            Thread.sleep(50)
+        }
+        fail(description)
+    }
+
+    @Test fun mainDocumentErrorAndRetryDoNotTreatSubresourceErrorsAsPageFailure() {
+        assertTrue("test WebView supports an isolated proxy", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE))
+        val mainRequests = AtomicInteger()
+        val childRequests = AtomicInteger()
+        val serverFailure = AtomicReference<Throwable>()
+        val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val worker = thread(isDaemon = true, name = "browser-http-fixture") {
+            while (!server.isClosed) {
+                try {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 5000
+                        val reader = socket.getInputStream().bufferedReader()
+                        val request = reader.readLine() ?: return@use
+                        for (header in 0 until 100) { if (reader.readLine().isNullOrEmpty()) break }
+                        val path = URI(request.split(' ')[1]).path
+                        val status: Int
+                        val body: String
+                        when (path) {
+                            "/native-http-error" -> {
+                                status = if (mainRequests.incrementAndGet() == 1) 503 else 200
+                                body = if (status == 503) "<title>Unavailable fixture</title>Unavailable" else
+                                    "<title>Recovered fixture</title>Recovered<iframe src='/child-error'></iframe>"
+                            }
+                            "/child-error" -> { childRequests.incrementAndGet(); status = 503; body = "Subframe unavailable" }
+                            else -> { status = 200; body = "" }
+                        }
+                        val bytes = "<!doctype html>$body".toByteArray(Charsets.UTF_8)
+                        val reason = if (status == 503) "Service Unavailable" else "OK"
+                        socket.getOutputStream().apply {
+                            write("HTTP/1.1 $status $reason\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                            write(bytes)
+                            flush()
+                        }
+                    }
+                } catch (error: Exception) { if (!server.isClosed) serverFailure.compareAndSet(null, error) }
+            }
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            awaitUi("main application renders before invoking its real service command") { mainView()?.progress == 100 }
+            val configured = CountDownLatch(1)
+            onMain {
+                ProxyController.getInstance().setProxyOverride(
+                    ProxyConfig.Builder().addProxyRule("127.0.0.1:${server.localPort}").build(),
+                    { it.run() }, { configured.countDown() })
+            }
+            assertTrue("proxy installed", configured.await(10, TimeUnit.SECONDS))
+            onMain {
+                mainView()!!.evaluateJavascript("window.__TAURI_INTERNALS__.invoke('open_service', {name:'HTTP recovery fixture',url:'http://jwxt.neu.edu.cn/native-http-error'})", null)
+            }
+            awaitUi("real HTTP 503 is visible in the production native error label") {
+                views().filterIsInstance<TextView>().any { it.visibility == View.VISIBLE && it.text.startsWith("网页返回 HTTP 503") }
+            }
+            assertEquals("first document really reached the local proxy", 1, mainRequests.get())
+            onMain { views().filterIsInstance<Button>().single { it.contentDescription == "重新加载" }.performClick() }
+            awaitUi("native reload requests a fresh document and completes its failing subframe") {
+                mainRequests.get() == 2 && childRequests.get() == 1 && views().filterIsInstance<WebView>().any {
+                    it.url == "http://jwxt.neu.edu.cn/native-http-error" && it.title == "Recovered fixture" && it.progress == 100
+                }
+            }
+            onMain {
+                assertFalse("subframe 503 must not report the recovered main page as failed", views().filterIsInstance<TextView>().any {
+                    it.visibility == View.VISIBLE && it.text.startsWith("网页返回 HTTP")
+                })
+            }
+            assertNull("loopback fixture has no transport error", serverFailure.get())
+        } finally {
+            try {
+                onMain { mainView()?.evaluateJavascript("window.__TAURI_INTERNALS__.invoke('close_service_window', {label:'service-native'})", null) }
+                val cleared = CountDownLatch(1)
+                onMain { ProxyController.getInstance().clearProxyOverride({ it.run() }, { cleared.countDown() }) }
+                assertTrue("proxy removed", cleared.await(10, TimeUnit.SECONDS))
+            } finally {
+                scenario.close()
+                server.close()
+                worker.join(1000)
+            }
+        }
+    }
+}
