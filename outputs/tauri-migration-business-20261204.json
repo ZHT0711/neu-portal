@@ -1,6 +1,17 @@
 {
-  "status": "pending-ci",
-  "verificationPolicy": "Build and tests in CI only; no local compilation per operator instruction",
+  "status": "mobile-ci-passed; full migration and real business validation incomplete",
+  "sourceCommit": "7298d7d2e066d3f1470cbf7b767362dfde4b4cfc",
+  "maintainedPlatforms": ["Android", "iOS"],
+  "desktopArchive": {
+    "standaloneBranch": "archive/windows-desktop-20261205",
+    "standaloneCommit": "09c3393e829be4cdf2b4ed6b53573d51f65037bd",
+    "standaloneFilesBlobVerified": 73,
+    "lastCompleteBranch": "archive/tauri-desktop-last-ci-20261205",
+    "lastCompleteCommit": "aa912d94b5cbc733d5b64705d9f2196e9fb34fff",
+    "localStandaloneSourceRemoved": true,
+    "currentWorkspaceDesktopBuildCacheRemoval": "blocked by outside-cwd recursive deletion rule; not removed"
+  },
+  "verificationPolicy": "Build and tests in CI only; no local compilation or test execution per operator instruction",
   "previousStartup": {
     "commit": "d52ed3b902863a2cbcab81a2ffdc97eb3bbf18aa",
     "run": 47338602950,
@@ -11,16 +22,57 @@
     "stablePidObservationSeconds": 84,
     "screenshotReviewed": true
   },
+  "previousWindows": {
+    "run": 47371793304,
+    "sourceCommit": "d06f1a8f955b02a78f95c1e7f4dd47fd52294379",
+    "builtMergeCommit": "680f3c1db835b5b97d53552293846bf40cdcc91a",
+    "mergeParentsVerified": true,
+    "rustReleaseTests": 55,
+    "domainTests": 29,
+    "fullUiSmoke": true,
+    "applicationBuilt": true,
+    "applicationBytes": 16944128,
+    "applicationSha256": "CC59694B5A5EE02CA15B7C1F0239F2D1C3EFC8AFEBEB40AC4255E0065CCFC3EF",
+    "downloadedHashMatchesManifest": true
+  },
   "changes": [
     "Grades: official browser entry and fixed-script synchronization",
     "Grade partial failure preserves only failed terms in UI and encrypted native cache",
     "Browser grade response supersedes earlier HTTP response",
     "Card: warning/status/zero subsidy, terminal, fee, balance after transaction",
-    "Card: explicit month selection without automatic network, empty successful month, first-sync and failed-state month navigation"
+    "Card: explicit month selection without automatic network, empty successful month, first-sync and failed-state month navigation",
+    "Learning: pending includes overdue unfinished tasks, platform switch keeps filters, cached reports remain visible during refresh, course assignments grouped once",
+    "Account switch: clear private learning query/filter and reset card month",
+    "Navigation: independent tab scroll positions",
+    "Android/iOS service browser: loading progress, main-document errors and retry, validated new-window navigation",
+    "Android popup transport: no network or page scripts in temporary popup view",
+    "CI: Maven mirror, Gradle cache, nested Rust workspace cache, single feature-branch PR run; Linux shared frontend plus Android/iOS only"
   ],
   "validation": {
-    "typescriptLsp": "main.ts/style.css clean; CJS diagnostics timed out",
-    "ci": null
+    "typescriptLsp": "main.ts and both CJS scripts actively checked; zero errors on d06f1a8",
+    "ci": { "run": 47383774835, "url": "https://github.com/ZHT0711/neu-portal/actions/runs/47383774835", "status": "success; all four jobs successful" },
+    "sharedFrontend": { "passed": true, "services": 62, "domainTests": 29, "runner": "Linux", "browser": "158.0.8127.88", "scope": "Mock IPC UI regression, including mobile layout; no native business proof" },
+    "android": {
+      "passed": true,
+      "sdk": 36,
+      "apkSha256": "0ef9ac5e4cd4cf73ee7d1c408c520d5a345fc288d938282e773b52949930f613",
+      "nativePolicyInstrumentation": true,
+      "realHttp503VisibleAndNativeRetry": true,
+      "subframe503DoesNotFailMainDocument": true,
+      "nativeWebViewSmoke": true,
+      "popupReuseAndExternalTargetZeroRequests": true,
+      "publicRustHttpsRequest": true,
+      "scope": "Disposable emulator with synthetic native WebView fixtures, loopback HTTP proxy and unauthenticated public HTTPS request"
+    },
+    "nativeHttpRecovery": "Passed: HTTP 503 main=true arrives before page-start; error retained; explicit native reload succeeds; child 503 main=false does not fail main document",
+    "ios": { "passed": true, "freshSimulatorInstall": true, "domReadyAttempt": 6, "samePidElapsedStartupSeconds": 88, "nonblankContrastingFraction": 0.05707466556662149, "screenshotReviewed": true, "screenshotSha256": "a8a1e609973dc5960507ebafcbffd5b0ecc1ff730777015e04a49cc42e96a5d5", "builtMetadataVerified": true, "scope": "Swift/Rust build, simulator installation, DOM readiness, nonblank screenshot and same PID at two launch calls; no native browser business or real device assertion" },
+    "priorIos": { "run": 47376732215, "sourceCommit": "aa912d94b5cbc733d5b64705d9f2196e9fb34fff", "passed": true, "stableProcessSeconds": 95, "domReadyAttempt": 4, "nonblankContrastingFraction": 0.05707466556662149, "screenshotReviewed": true, "screenshotSha256": "6971ca5977f852a4e4d8cc03e682c5f8e022a6b102db10d022099679eb99bd57", "scope": "Build, simulator installation and rendered startup only" }
   },
-  "scope": "Fixtures and platform build/startup; real campus credentials and devices remain unverified"
+  "remaining": [
+    "Website camera/microphone permission migration",
+    "Real campus authentication, SSO renewal and business workflows",
+    "Physical mobile devices and signed release installation/upgrades",
+    "Whole-application 100x performance and half-repository source targets remain unproved"
+  ],
+  "scope": "Fixtures and specified platform build/startup checks; real campus credentials and devices remain unverified"
 }
