@@ -186,8 +186,8 @@ kbd { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--line); border-ra
 
 .hot-searches .eyebrow { margin-right: 3px; }
 .hot-searches .chip { min-height: 25px; padding-inline: 9px; }
-.planner-form { display: grid; grid-template-columns: minmax(140px, 1.5fr) 125px 95px 95px minmax(110px, 1fr) auto; gap: 7px; margin: 12px 0 15px; }
-.planner-form input { min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper-soft); font-size: 10px; }
+.planner-form { display: grid; grid-template-columns: minmax(140px, 1.5fr) 125px 95px 95px minmax(110px, 1fr) 95px auto; gap: 7px; margin: 12px 0 15px; }
+.planner-form input, .planner-form select { min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper-soft); color: var(--ink); font-size: 10px; }
 .agenda-list .text-link { margin-left: auto; }
 
 .service-card:hover { transform: translateY(-1px); border-color: #bacab7; box-shadow: 0 6px 17px rgba(35, 68, 43, .08); }
@@ -335,6 +335,7 @@ kbd { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--line); border-ra
   .desktop-rail { padding-inline: 13px; }
   .main-content { padding-inline: 30px; }
   .service-grid, .directory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .planner-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hero-art { right: 27px; opacity: .75; }
 }
 @media (max-width: 850px) {

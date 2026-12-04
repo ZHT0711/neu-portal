@@ -84,7 +84,7 @@ export interface PlannerEvent {
   kind: 'exam' | 'custom';
   deletable: boolean;
 }
-export interface CourseOccurrence { date: string; slot: CourseSlot }
+export interface CourseOccurrence { date: string; slot: CourseSlot; plannerEventId?: string }
 export function createCourseSlot(
   slot: Pick<CourseSlot, 'weekday' | 'startMinutes' | 'endMinutes' | 'name' | 'room'> & Partial<CourseSlot>,
 ): CourseSlot {

@@ -520,15 +520,19 @@ function renderSchedule(): HTMLElement {
   const eventStart = el('input'); eventStart.type = 'time'; eventStart.name = 'start'; eventStart.required = true; eventStart.value = '08:00';
   const eventEnd = el('input'); eventEnd.type = 'time'; eventEnd.name = 'end'; eventEnd.required = true; eventEnd.value = '09:00';
   const eventRoom = el('input'); eventRoom.name = 'room'; eventRoom.maxLength = 120; eventRoom.placeholder = '地点（可选）';
+  const eventKind = el('select'); eventKind.name = 'kind'; eventKind.setAttribute('aria-label', '日程类型');
+  for (const [value, text] of [['custom', '本机日程'], ['exam', '本机考试']]) { const option = el('option', '', text); option.value = value; eventKind.append(option); }
   const addButton = button('添加日程', 'add-event', 'button quiet'); addButton.type = 'submit';
-  addForm.append(eventName, eventDate, eventStart, eventEnd, eventRoom, addButton); details.append(addForm);
+  addForm.append(eventName, eventDate, eventStart, eventEnd, eventRoom, eventKind, addButton); details.append(addForm);
+  if (state.mode === 'live') {
+    const official = button('在门户日程中添加（含提醒/重复）', 'official-calendar', 'button quiet');
+    official.dataset.action = 'service:official-calendar'; official.dataset.name = '门户日程（官方）'; official.dataset.url = 'https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu'; details.append(official);
+  }
   const agenda = selectedWeekRows(); if (!agenda.length) details.append(emptyState('当天没有课程或考试', '仅展示门户真实返回的行程；你也可以添加本地日程。'));
-  else { const list = el('ol', 'agenda-list'); for (const { date, slot } of agenda.sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)) {
+  else { const list = el('ol', 'agenda-list'); for (const { slot, plannerEventId } of agenda.sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)) {
     const row = el('li'); row.append(el('time', '', `${hm(slot.startMinutes)}—${hm(slot.endMinutes)}`), el('strong', '', slot.name), el('span', '', slot.room || '地点待定'), el('small', '', slot.teacher || (slot.kind === 'exam' ? '考试安排' : slot.kind === 'custom' ? '本地日程' : '课程')));
-    if (slot.kind === 'custom') {
-      const source = state.events.find(event => event.dateIso === date && event.name === slot.name && event.startMinutes === slot.startMinutes && event.endMinutes === slot.endMinutes);
-      if (source?.deletable) { const remove = button('删除', 'delete-event', 'text-link'); remove.dataset.id = source.id; row.append(remove); }
-    }
+    const source = plannerEventId ? state.events.find(event => event.id === plannerEventId) : null;
+    if (source?.deletable) { const remove = button('删除', 'delete-event', 'text-link'); remove.dataset.id = source.id; row.append(remove); }
     list.append(row);
   } details.append(list); }
   page.append(details); return page;
@@ -996,7 +1000,7 @@ async function addPlannerEvent(form: HTMLFormElement): Promise<void> {
   const event = createPlannerEvent({
     id: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name, dateIso, startMinutes, endMinutes,
-    room: String(values.get('room') ?? '').trim(),
+    room: String(values.get('room') ?? '').trim(), kind: values.get('kind') === 'exam' ? 'exam' : 'custom',
   });
   setBusy(true);
   try {

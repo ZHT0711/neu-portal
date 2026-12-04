@@ -64,7 +64,7 @@
   "remaining": [
     "School timetable authenticated runtime",
     "Period-based grid parity and current-time marker",
-    "Official calendar synchronization entry and business validation"
+    "Official calendar authenticated business validation"
   ],
   "fullMigrationAchieved": false,
   "wholeApplication100xProven": false,
@@ -78,5 +78,78 @@
     "observationSeconds": 8,
     "screenshotSha256": "edf12b02f9785b6e220832e0e060bcc9edba85cc59ac01dd4ce348c3397c137c",
     "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+  },
+  "plannerTypesAndIdentity": {
+    "baseCommit": "019da906f8d773babf81b2c23f5ea97f21b8b81b",
+    "ciForChanges": {
+      "notYetCreated": true,
+      "excludedFromCi47270909858": true
+    },
+    "sourceReference": "lib/pages/schedule_page.dart local custom/exam selector and official schedulesite URL",
+    "domainRedExit": 1,
+    "domainRedLog": "prototypes/tauri/outputs/planner-identity-red.log",
+    "counterexample": "Adjacent editable planner items lost their IDs and could be merged with portal rows; local exams had no creation/deletion UI",
+    "domainGreenExit": 0,
+    "domainTests": 29,
+    "ui": {
+      "passed": true,
+      "services": 62,
+      "browser": "158.0.8127.91",
+      "checks": [
+        "home",
+        "merged campus/local service directory and missing topic links",
+        "incremental indexed search keeps catalog DOM stable",
+        "empty results and official smart search action",
+        "IME composition",
+        "Ctrl K",
+        "category filter",
+        "service query survives page navigation",
+        "schedule navigation issues a single week request",
+        "complete demo application catalog",
+        "demo hot-search chips",
+        "planner add/delete persistence",
+        "anonymous first and last planner event, reload persistence and cross-week selection",
+        "adjacent same-name local exams retain independent delete actions after reload",
+        "official calendar uses the native service browser contract",
+        "date jump requests selected week once and rejects late prior-week response",
+        "home requests and shows today while preserving future schedule selection",
+        "narrow planner viewport",
+        "grades page",
+        "card page",
+        "learning page",
+        "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+        "cached dashboard field and week stale-state labeling",
+        "settings theme and accessibility preferences",
+        "mobile system dynamic accent",
+        "mobile layout",
+        "no external requests or page exceptions"
+      ]
+    },
+    "buildExit": 0,
+    "lspErrors": 0,
+    "officialUrl": "https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu",
+    "officialNativeContractTested": true,
+    "officialAuthenticatedRuntimeTested": false,
+    "scope": "Chrome localStorage create/reload/delete and mocked open_service contract; no school submission or native device planner interaction",
+    "responsiveLayout": {
+      "exit": 0,
+      "widths": [
+        1280,
+        1024,
+        850,
+        700,
+        390
+      ],
+      "allPageAndFormFit": true,
+      "log": "prototypes/tauri/outputs/planner-layout.log",
+      "scope": "Chrome desktop and responsive breakpoints; mocked native open_service only"
+    }
+  },
+  "latestSourceMetrics": {
+    "rawLines": 35106,
+    "flutterLibRawLines": 14415,
+    "tauriClientWithNativeAndToolsRawLines": 13578,
+    "baselineRawLines": 20095,
+    "halfRepositoryAchieved": false
   }
 }

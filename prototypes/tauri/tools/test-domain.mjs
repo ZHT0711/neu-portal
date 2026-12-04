@@ -107,6 +107,16 @@ test('app_state.dart: live week overrides template even when empty/on holiday; c
   assert.equal(d.agendaForDate('2026-10-01', { events: [] }).length, 0);
 });
 
+test('planner identities survive adjacent local events and collisions with portal exams', () => {
+  const first = d.createPlannerEvent({ id: 'first', name: '考试', kind: 'exam', dateIso: '2026-10-26', startMinutes: 510, endMinutes: 555, room: 'R' });
+  const second = { ...first, id: 'second', startMinutes: 565, endMinutes: 610 };
+  const portal = occurrence(510, 555, { name: '考试', kind: 'exam', room: 'R', teacher: '' });
+  const rows = d.agendaForDate('2026-10-26', { liveWeek: [portal], events: [first, second] });
+  assert.deepEqual(rows.filter(row => row.plannerEventId).map(row => row.plannerEventId), ['first', 'second'], 'local IDs must survive agenda construction without merging');
+  assert.equal(rows.length, 3, 'a server exam and two independently editable local exams remain distinct');
+  assert.equal(rows.filter(row => !row.plannerEventId).length, 1, 'the portal exam never gains a local delete target');
+});
+
 test('app_state.dart: nextAgenda includes ongoing course and exact end minute, never another day', () => {
   const rows = [occurrence(510, 555), occurrence(565, 610)];
   assert.equal(d.nextAgenda(rows, new Date(2026, 9, 26, 9, 15)), rows[0]);

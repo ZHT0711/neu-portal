@@ -30,7 +30,7 @@ export function mergeConsecutive(occurrences: readonly CourseOccurrence[]): Cour
     const previous = merged.at(-1);
     const a = previous?.slot, b = current.slot;
     const gap = a ? b.startMinutes - a.endMinutes : -1;
-    if (previous && a && previous.date === current.date && a.name.trim() === b.name.trim() &&
+    if (previous && !previous.plannerEventId && !current.plannerEventId && a && previous.date === current.date && a.name.trim() === b.name.trim() &&
         a.kind === b.kind && a.room.trim() === b.room.trim() && a.teacher.trim() === b.teacher.trim() && gap >= 0 && gap <= 35) {
       merged[merged.length - 1] = { date: previous.date, slot: { ...a, endMinutes: b.endMinutes,
         weekStart: Math.min(a.weekStart, b.weekStart), weekEnd: Math.max(a.weekEnd, b.weekEnd) } };
@@ -58,7 +58,7 @@ export function agendaForDate(day: CalendarDay, options: AgendaOptions = {}): Co
     ...(options.demo && options.liveWeek == null ? options.demoExams ?? [] : []),
     ...options.events ?? [],
   ];
-  for (const event of planners) if (event.dateIso === date) out.push({ date, slot: plannerToSlot(event) });
+  for (const event of planners) if (event.dateIso === date) out.push({ date, slot: plannerToSlot(event), plannerEventId: event.id });
   return mergeConsecutive(out);
 }
 /** Flutter homepage selects an ongoing or next event today, not tomorrow. */

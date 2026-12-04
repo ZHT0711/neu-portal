@@ -85,6 +85,24 @@ const { chromium } = require('playwright');
     await page.getByRole('button', { name: '删除', exact: true }).click();
     await page.locator('.notice').filter({ hasText: '本地日程已删除。' }).waitFor();
     assert.equal(await page.locator('form[data-form="planner"]').count(), 1, 'deleting the last local event keeps the planner available');
+    for (const [start, end] of [['08:30', '09:15'], ['09:25', '10:10']]) {
+      await anonymousPlanner.locator('[name="name"]').fill('同名本机考试');
+      await anonymousPlanner.locator('[name="start"]').fill(start); await anonymousPlanner.locator('[name="end"]').fill(end);
+      await anonymousPlanner.getByLabel('日程类型', { exact: true }).selectOption('exam');
+      await anonymousPlanner.getByRole('button', { name: '添加日程', exact: true }).click();
+      await page.locator('.notice').filter({ hasText: '本地日程已添加。' }).waitFor();
+    }
+    assert.equal(await page.locator('[data-action="delete-event"]').count(), 2, 'adjacent same-name local exams each retain a delete action');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('neu-workstation-events')).map(event => event.kind)), ['exam', 'exam']);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('[data-action="go:schedule"]').first().click();
+    await page.getByLabel('跳转到日期', { exact: true }).fill('2027-01-12');
+    assert.equal(await page.locator('[data-action="delete-event"]').count(), 2, 'exam identity and kind survive reload');
+    for (let remaining = 1; remaining >= 0; remaining--) {
+      await page.locator('[data-action="delete-event"]').first().click();
+      await page.waitForFunction(count => JSON.parse(localStorage.getItem('neu-workstation-events')).length === count, remaining);
+      assert.equal(await page.locator('[data-action="delete-event"]').count(), remaining);
+    }
     await page.locator('[data-action="go:services"]').first().click();
 
 
@@ -121,6 +139,11 @@ const { chromium } = require('playwright');
     await page.locator('[data-action="delete-event"]').click();
     await page.locator('.notice').filter({ hasText: '本地日程已删除。' }).waitFor();
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('neu-workstation-events') || '[]')), []);
+    for (const width of [1280, 1024, 850, 700, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `planner page fits ${width}px viewport`);
+      assert.ok(await planner.evaluate(element => element.scrollWidth <= element.clientWidth + 1), `planner controls fit their form at ${width}px`);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'planner fits narrow mobile viewport');
     const plannerBox = await planner.boundingBox();
@@ -222,7 +245,7 @@ const { chromium } = require('playwright');
           if (window.__delayNextWeek) { window.__delayNextWeek = false; window.__weekPending = true; return new Promise(resolve => { window.__resolveWeek = () => resolve(rows); }); }
           return rows;
         }
-        if (command === 'open_service') return `${args.name}-window`;
+        if (command === 'open_service') { window.__lastOpenedService = args; return `${args.name}-window`; }
         if (command === 'collect_browser_data') {
           if (window.__delayNextCollect) { window.__delayNextCollect = false; window.__collectPending = true; return new Promise(resolve => { window.__resolveCollect = () => resolve(staleMooc); }); }
           return args.target === 'mooc' ? mooc : args.target === 'chaoxing' ? chaoxing : cg;
@@ -240,6 +263,9 @@ const { chromium } = require('playwright');
     await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeNavigation);
     await nativePage.waitForTimeout(40);
     assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 1, 'one schedule navigation issues exactly one week request');
+    await nativePage.getByRole('button', { name: '在门户日程中添加（含提醒/重复）', exact: true }).click();
+    await nativePage.locator('.notice').filter({ hasText: '已在服务窗口打开：门户日程（官方）' }).waitFor();
+    assert.deepEqual(await nativePage.evaluate(() => window.__lastOpenedService), { name: '门户日程（官方）', url: 'https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu' });
     await nativePage.getByLabel('跳转到日期', { exact: true }).fill('2027-01-05');
     await nativePage.getByText('课表 2027-01-03', { exact: true }).waitFor();
     assert.equal(await nativePage.evaluate(() => window.__portalWeekCalls), weekCallsBeforeNavigation + 2, 'date jump issues exactly one request for the selected week');
@@ -429,7 +455,7 @@ const { chromium } = require('playwright');
       passed: true,
       services: expectedDirectoryCount,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));

@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "42b9d0049264d3a04efc0ad432076b201d3b8134",
+  "headAtMeasurement": "019da906f8d773babf81b2c23f5ea97f21b8b81b",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -534,8 +534,8 @@
     "ref": "working-tree",
     "repository": {
       "files": 136,
-      "rawLines": 35065,
-      "bytes": 1472056
+      "rawLines": 35106,
+      "bytes": 1476437
     },
     "flutterLib": {
       "files": 35,
@@ -544,8 +544,8 @@
     },
     "tauriClientWithNativeAndTools": {
       "files": 53,
-      "rawLines": 13537,
-      "bytes": 673585
+      "rawLines": 13578,
+      "bytes": 677966
     },
     "files": [
       {
@@ -1049,8 +1049,8 @@
       {
         "path": "prototypes/tauri/src/domain/models.ts",
         "lines": 111,
-        "bytes": 4790,
-        "sha256": "de450ad6300a91fbbc3b1ac0eddd064ef2a82750d5b11aff068b13c6f72d0108"
+        "bytes": 4815,
+        "sha256": "56096290b17502f55ceef99c5beacaa543d9c00d4905aa1c5d2620a29b584894"
       },
       {
         "path": "prototypes/tauri/src/domain/mooc.ts",
@@ -1061,8 +1061,8 @@
       {
         "path": "prototypes/tauri/src/domain/schedule.ts",
         "lines": 109,
-        "bytes": 6163,
-        "sha256": "a61f522cc938f0e46cfb875a10289715570e8692c00dc02132a6be54b3998d15"
+        "bytes": 6244,
+        "sha256": "8c569de30698d0af2f11480f73a3aa1860200b79ec03fade3772ce9b0a0b01d1"
       },
       {
         "path": "prototypes/tauri/src/domain/semester.ts",
@@ -1078,15 +1078,15 @@
       },
       {
         "path": "prototypes/tauri/src/main.ts",
-        "lines": 1175,
-        "bytes": 106305,
-        "sha256": "1f6f286f6a33b85298d12e280704b85e5eef6289f38653ef4cc433508da0e96f"
+        "lines": 1179,
+        "bytes": 106933,
+        "sha256": "8eb0d0d8f85785adb39a6730a4d3b3ceff6a894beae476c04973049ea973da38"
       },
       {
         "path": "prototypes/tauri/src/style.css",
-        "lines": 419,
-        "bytes": 35951,
-        "sha256": "794f095042277fd2ab66938d433992a9dbf20bca8016ac602e20af6070ef081d"
+        "lines": 420,
+        "bytes": 36067,
+        "sha256": "b569d99af5bf7cc228205aff15782ade3ea216b73cce17a4800264f6950eefa5"
       },
       {
         "path": "prototypes/tauri/tools/measure-source.py",
@@ -1150,15 +1150,15 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-ui.cjs",
-        "lines": 439,
-        "bytes": 35851,
-        "sha256": "e25f460f2e2f54f1e207ec8ab1500ca503e9ddd8e77c356115e8fb391c9b86e8"
+        "lines": 465,
+        "bytes": 38449,
+        "sha256": "ece6db4e53be471392fafc7d954763e9204a2ba558d926699c4a977cac06342f"
       },
       {
         "path": "prototypes/tauri/tools/test-domain.mjs",
-        "lines": 478,
-        "bytes": 35145,
-        "sha256": "d4b026421c4ee93b40f32639736975db6e8c52bb2814d16de00183c7d214d93d"
+        "lines": 488,
+        "bytes": 36078,
+        "sha256": "5523e914615b5622b991f3c216e037fb868358b8fb1b6563329eeada516bb154"
       },
       {
         "path": "prototypes/tauri/vite.config.ts",
@@ -1366,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7449614331923364,
+  "repositoryReductionFraction": -0.7470017417267978,
   "halfRepositoryAchieved": false
 }
