@@ -1,0 +1,1171 @@
+#[cfg(test)]
+use std::collections::HashSet;
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    time::{Duration, Instant},
+};
+
+use cookie::Cookie;
+use reqwest::{redirect::Policy, Client};
+use serde::{Deserialize, Serialize};
+use tauri::{webview::WebviewWindowBuilder, AppHandle, Manager, WebviewUrl, WebviewWindow, Wry};
+use url::Url;
+
+const CAS_LOGIN_URL: &str = "https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fpersonal.neu.edu.cn%2Fportal%2Fmanage%2Fcommon%2Fcas_login%2F1%3Fredirect%3Dhttps%253A%252F%252Fpersonal.neu.edu.cn%252Fportal";
+const PORTAL_HOME_URL: &str = "https://personal.neu.edu.cn/portal";
+#[cfg(test)]
+const SERVICE_CATALOG: &str = include_str!("../../src/services.json");
+const MAX_SESSION_FILE_BYTES: u64 = 1_048_576;
+static NEXT_SERVICE_WINDOW: AtomicU64 = AtomicU64::new(1);
+static SESSION_REVISION: AtomicU64 = AtomicU64::new(0);
+static SESSION_WRITE: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+struct Profile {
+    #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    xgh: String,
+    #[serde(default)]
+    identity: String,
+    #[serde(default)]
+    depart: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    avatar: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+struct StoredCookie {
+    name: String,
+    value: String,
+    domain: Option<String>,
+    path: String,
+    secure: bool,
+    http_only: bool,
+    /// Domain for a host-only cookie, or the original parent domain otherwise.
+    host_scope: String,
+    #[serde(default = "host_only_default")]
+    host_only: bool,
+    #[serde(default)]
+    expires: Option<i64>,
+    #[serde(default)]
+    same_site: Option<String>,
+}
+
+fn host_only_default() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+struct StoredState {
+    cookies: Vec<StoredCookie>,
+    profile: Option<Profile>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+struct LocalStateView {
+    has_session: bool,
+    profile: Option<Profile>,
+    sync_error: Option<String>,
+}
+
+impl From<&StoredState> for LocalStateView {
+    fn from(state: &StoredState) -> Self {
+        Self {
+            has_session: state.cookies.iter().any(is_auth_cookie),
+            profile: state.profile.clone(),
+            sync_error: None,
+        }
+    }
+}
+
+fn trusted_local_main(window: &WebviewWindow<Wry>) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("此操作仅允许本地应用主窗口调用".into());
+    }
+    let url = window
+        .url()
+        .map_err(|_| "无法验证应用窗口来源".to_string())?;
+    let trusted = match (url.scheme(), url.host_str(), url.port()) {
+        ("tauri", Some("localhost"), _) => true,
+        ("http", Some("tauri.localhost"), _) => true,
+        ("http", Some("localhost" | "127.0.0.1"), Some(1420)) => cfg!(debug_assertions),
+        _ => false,
+    };
+    if trusted {
+        Ok(())
+    } else {
+        Err("拒绝来自非本地窗口的调用".into())
+    }
+}
+
+fn is_neu_host(host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    host == "neu.edu.cn" || host.ends_with(".neu.edu.cn")
+}
+
+fn cookie_is_current(cookie: &StoredCookie) -> bool {
+    cookie
+        .expires
+        .is_none_or(|expiry| expiry > cookie::time::OffsetDateTime::now_utc().unix_timestamp())
+}
+
+fn is_auth_cookie(cookie: &StoredCookie) -> bool {
+    match cookie.name.as_str() {
+        "CASTGC" => cookie_applies_to_host(cookie, "pass.neu.edu.cn"),
+        "SESS_ID" => cookie_applies_to_host(cookie, "personal.neu.edu.cn"),
+        "wengine_vpn_ticket" => cookie_applies_to_host(cookie, "webvpn.neu.edu.cn"),
+        _ => false,
+    }
+}
+
+fn cookie_applies_to_host(cookie: &StoredCookie, host: &str) -> bool {
+    if !is_neu_host(host) || !cookie_is_current(cookie) {
+        return false;
+    }
+    let domain = cookie
+        .domain
+        .as_deref()
+        .unwrap_or(&cookie.host_scope)
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+    is_neu_host(&domain)
+        && if cookie.host_only {
+            host == cookie.host_scope && host == domain
+        } else {
+            host == domain || host.ends_with(&format!(".{domain}"))
+        }
+}
+
+fn cookie_matches_url(cookie: &StoredCookie, url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let path = &cookie.path;
+    cookie_applies_to_host(cookie, host)
+        && (!cookie.secure || url.scheme() == "https")
+        && (url.path() == path
+            || (url.path().starts_with(path)
+                && (path.ends_with('/') || url.path().as_bytes().get(path.len()) == Some(&b'/'))))
+}
+
+fn cookie_header_for_url(state: &StoredState, url: &Url) -> Option<String> {
+    let mut cookies: Vec<_> = state
+        .cookies
+        .iter()
+        .filter(|c| cookie_matches_url(c, url))
+        .collect();
+    cookies.sort_by_key(|c| std::cmp::Reverse(c.path.len()));
+    let pairs: Vec<String> = cookies
+        .into_iter()
+        .filter(|cookie| {
+            !cookie.name.is_empty()
+                && cookie
+                    .name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+                && !cookie
+                    .value
+                    .bytes()
+                    .any(|b| b == b';' || b == b'\r' || b == b'\n' || b < 0x20)
+        })
+        .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join("; "))
+}
+
+fn absorb_response_cookie(state: &mut StoredState, origin: &Url, raw: &str) {
+    let Ok(cookie) = Cookie::parse(raw.to_string()) else {
+        return;
+    };
+    let Some(host) = origin.host_str() else {
+        return;
+    };
+    let host_only = cookie.domain().is_none();
+    let domain = cookie.domain().unwrap_or(host).to_ascii_lowercase();
+    if !is_neu_host(&domain) || !(host == domain || host.ends_with(&format!(".{domain}"))) {
+        return;
+    }
+    let default_path = origin
+        .path()
+        .rsplit_once('/')
+        .map(|(prefix, _)| if prefix.is_empty() { "/" } else { prefix })
+        .unwrap_or("/");
+    let path = cookie
+        .path()
+        .filter(|path| path.starts_with('/'))
+        .unwrap_or(default_path)
+        .to_string();
+    let expires = cookie
+        .max_age()
+        .map(|age| {
+            cookie::time::OffsetDateTime::now_utc()
+                .saturating_add(age)
+                .unix_timestamp()
+        })
+        .or_else(|| cookie.expires_datetime().map(|date| date.unix_timestamp()));
+    let record = StoredCookie {
+        name: cookie.name().into(),
+        value: cookie.value().into(),
+        domain: Some(domain.clone()),
+        path,
+        secure: cookie.secure().unwrap_or(false),
+        http_only: cookie.http_only().unwrap_or(false),
+        host_scope: domain,
+        host_only,
+        expires,
+        same_site: cookie.same_site().map(|s| s.to_string()),
+    };
+    state.cookies.retain(|old| {
+        !(old.name == record.name && old.domain == record.domain && old.path == record.path)
+    });
+    if cookie_is_current(&record) && !record.value.is_empty() {
+        state.cookies.push(record);
+    }
+}
+
+fn is_trusted_portal_url(url: &Url) -> bool {
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.host_str().is_none()
+    {
+        return false;
+    }
+    url.host_str().is_some_and(is_neu_host)
+}
+
+fn is_allowed_service_url(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() || url.host_str().is_none() {
+        return false;
+    }
+    let Some(host) = url
+        .host_str()
+        .map(|value| value.trim_end_matches('.').to_ascii_lowercase())
+    else {
+        return false;
+    };
+    let standard_port = match url.scheme() {
+        "https" => url.port().is_none_or(|port| port == 443),
+        "http" => url.port().is_none_or(|port| port == 80),
+        _ => false,
+    };
+    if standard_port && is_neu_host(&host) {
+        return true;
+    }
+    if host == "ipgw.neu.edu.cn" && url.scheme() == "http" && url.port() == Some(8800) {
+        return true;
+    }
+    const PUBLIC_SERVICE_ROOTS: &[&str] =
+        &["moe.gov.cn", "most.gov.cn", "nsfc.gov.cn", "scholar.edu.cn"];
+    if standard_port
+        && PUBLIC_SERVICE_ROOTS
+            .iter()
+            .any(|root| host == *root || host.ends_with(&format!(".{root}")))
+    {
+        return true;
+    }
+    // A small set of public-IP services is present in the original NEU catalog.
+    // Exact host + HTTP port matching prevents arbitrary IP/loopback navigation.
+    url.scheme() == "http"
+        && matches!(
+            (host.as_str(), url.port()),
+            ("210.30.206.130", None)
+                | ("219.216.96.91", None)
+                | ("210.30.202.96", Some(8080))
+                | ("219.216.96.64", None)
+                | ("210.30.202.99", None)
+                | ("210.30.206.223", Some(8088))
+                | ("219.216.96.4", None)
+                | ("210.30.200.57", None)
+        )
+}
+
+fn session_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    Ok(base.join("session.dpapi"))
+}
+
+fn read_state(app: &AppHandle) -> Result<StoredState, String> {
+    let path = session_path(app)?;
+    if !path.exists() {
+        return Ok(StoredState::default());
+    }
+    let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
+    if metadata.len() > MAX_SESSION_FILE_BYTES {
+        return Err("本地加密会话文件尺寸异常".into());
+    }
+    let encrypted = fs::read(path).map_err(|error| error.to_string())?;
+    let mut plaintext = dpapi_unprotect(&encrypted)?;
+    let decoded = serde_json::from_slice::<StoredState>(&plaintext)
+        .map_err(|_| "本地加密会话内容无法读取".to_string());
+    plaintext.fill(0);
+    let mut state = decoded?;
+    state.cookies.retain(cookie_is_current);
+    if !state.cookies.iter().any(is_auth_cookie) {
+        state.profile = None;
+    }
+    Ok(state)
+}
+
+fn write_state(app: &AppHandle, state: &StoredState) -> Result<(), String> {
+    if state.cookies.len() > 512 {
+        return Err("会话 Cookie 数量超出安全上限".into());
+    }
+    let mut plaintext = serde_json::to_vec(state).map_err(|error| error.to_string())?;
+    if plaintext.len() > MAX_SESSION_FILE_BYTES as usize {
+        plaintext.fill(0);
+        return Err("会话数据超出安全上限".into());
+    }
+    let encrypted = dpapi_protect(&plaintext);
+    plaintext.fill(0);
+    let encrypted = encrypted?;
+    let path = session_path(app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "无法确定本地数据目录".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let temporary = path.with_extension("dpapi.new");
+    {
+        let mut file = fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        file.write_all(&encrypted)
+            .map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+    fs::rename(&temporary, &path).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("无法安全保存本地会话：{error}")
+    })
+}
+
+#[cfg(windows)]
+fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    use std::ptr;
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB},
+    };
+    if plaintext.is_empty() || plaintext.len() > u32::MAX as usize {
+        return Err("加密数据长度无效".into());
+    }
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: plaintext.len() as u32,
+        pbData: plaintext.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // DPAPI CurrentUser scope binds this session to the signed-in Windows user.
+    let ok = unsafe {
+        CryptProtectData(
+            &input,
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+    };
+    if ok == 0 || output.pbData.is_null() {
+        return Err("Windows DPAPI 加密失败；未写入未加密会话".into());
+    }
+    let encrypted =
+        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
+    unsafe { LocalFree(output.pbData.cast()) };
+    Ok(encrypted)
+}
+
+#[cfg(not(windows))]
+fn dpapi_protect(_: &[u8]) -> Result<Vec<u8>, String> {
+    Err("会话加密仅支持 Windows DPAPI；不会使用明文回退".into())
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(encrypted: &[u8]) -> Result<Vec<u8>, String> {
+    use std::ptr;
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::Cryptography::{
+            CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+        },
+    };
+    if encrypted.is_empty() || encrypted.len() > u32::MAX as usize {
+        return Err("加密会话文件长度无效".into());
+    }
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: encrypted.len() as u32,
+        pbData: encrypted.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    let ok = unsafe {
+        CryptUnprotectData(
+            &input,
+            ptr::null_mut(),
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+    };
+    if ok == 0 || output.pbData.is_null() {
+        return Err("无法解密本地会话；请重新通过学校统一认证登录".into());
+    }
+    let mut plaintext =
+        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
+    unsafe {
+        std::ptr::write_bytes(output.pbData, 0, output.cbData as usize);
+        LocalFree(output.pbData.cast());
+    }
+    if plaintext.len() > MAX_SESSION_FILE_BYTES as usize {
+        plaintext.fill(0);
+        return Err("解密后的会话文件尺寸异常".into());
+    }
+    Ok(plaintext)
+}
+
+#[cfg(not(windows))]
+fn dpapi_unprotect(_: &[u8]) -> Result<Vec<u8>, String> {
+    Err("会话解密仅支持 Windows DPAPI".into())
+}
+
+#[cfg(test)]
+fn portal_hosts() -> Vec<String> {
+    let mut hosts = HashSet::from([
+        "pass.neu.edu.cn".to_string(),
+        "personal.neu.edu.cn".to_string(),
+    ]);
+    if let Ok(services) = serde_json::from_str::<Vec<serde_json::Value>>(SERVICE_CATALOG) {
+        for service in services {
+            if let Some(raw) = service.get("url").and_then(|value| value.as_str()) {
+                if let Ok(url) = Url::parse(raw) {
+                    if let Some(host) = url.host_str().filter(|host| is_neu_host(host)) {
+                        hosts.insert(host.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let mut hosts: Vec<_> = hosts.into_iter().collect();
+    hosts.sort();
+    hosts
+}
+
+#[cfg(windows)]
+fn restore_session_cookies(window: WebviewWindow<Wry>, state: StoredState) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows::core::{Interface, HSTRING};
+    let (sender, receiver) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |platform| {
+            let result = (|| -> windows::core::Result<()> {
+                unsafe {
+                    let manager = platform
+                        .controller()
+                        .CoreWebView2()?
+                        .cast::<ICoreWebView2_2>()?
+                        .CookieManager()?;
+                    for cookie in state
+                        .cookies
+                        .iter()
+                        .filter(|c| cookie_is_current(c) && is_neu_host(&c.host_scope))
+                    {
+                        let domain = cookie
+                            .domain
+                            .as_deref()
+                            .unwrap_or(&cookie.host_scope)
+                            .trim_start_matches('.');
+                        let domain = if cookie.host_only {
+                            domain.to_string()
+                        } else {
+                            format!(".{domain}")
+                        };
+                        let native = manager.CreateCookie(
+                            &HSTRING::from(&cookie.name),
+                            &HSTRING::from(&cookie.value),
+                            &HSTRING::from(domain),
+                            &HSTRING::from(&cookie.path),
+                        )?;
+                        native.SetIsSecure(cookie.secure)?;
+                        native.SetIsHttpOnly(cookie.http_only)?;
+                        if let Some(expiry) = cookie.expires {
+                            native.SetExpires(expiry as f64)?;
+                        }
+                        if let Some(site) = cookie.same_site.as_deref() {
+                            native.SetSameSite(match site {
+                                "Strict" => COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT,
+                                "None" => COREWEBVIEW2_COOKIE_SAME_SITE_KIND_NONE,
+                                _ => COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX,
+                            })?;
+                        }
+                        manager.AddOrUpdateCookie(&native)?;
+                    }
+                    Ok(())
+                }
+            })();
+            let _ = sender.send(result.map_err(|_| "无法恢复校园认证会话".to_string()));
+        })
+        .map_err(|_| "无法访问校园认证窗口".to_string())?;
+    receiver
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "校园认证窗口响应超时".to_string())?
+}
+
+#[cfg(not(windows))]
+fn restore_session_cookies(_: WebviewWindow<Wry>, _: StoredState) -> Result<(), String> {
+    Err("当前会话桥仅支持 Windows".into())
+}
+
+fn profile_from_html(html: &str) -> Option<Profile> {
+    let start = html.find("userInfoDSL")?;
+    let object_start = html[start..].find('{')? + start;
+    let bytes = html.as_bytes();
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, byte) in bytes.iter().enumerate().skip(object_start) {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_string && *byte == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if *byte == b'"' {
+            in_string = !in_string;
+            continue;
+        }
+        if in_string {
+            continue;
+        }
+        match *byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    let value: serde_json::Value =
+                        serde_json::from_slice(&bytes[object_start..=index]).ok()?;
+                    let text = |key: &str| match &value[key] {
+                        serde_json::Value::String(text) => text.trim().to_string(),
+                        serde_json::Value::Number(number) => number.to_string(),
+                        _ => String::new(),
+                    };
+                    let profile = Profile {
+                        uid: text("uid"),
+                        name: text("name"),
+                        xgh: text("xgh"),
+                        identity: text("identity"),
+                        depart: text("depart"),
+                        email: text("email"),
+                        avatar: text("avatar"),
+                    };
+                    return (!profile.name.trim().is_empty() || !profile.xgh.trim().is_empty())
+                        .then_some(profile);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+async fn fetch_portal_profile(state: &mut StoredState) -> Result<Profile, String> {
+    let client = Client::builder()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 NEUPortal-Tauri/0.1")
+        .build()
+        .map_err(|_| "无法初始化安全网络连接".to_string())?;
+    let started = Instant::now();
+    let mut current = Url::parse(PORTAL_HOME_URL).map_err(|error| error.to_string())?;
+    for _ in 0..6 {
+        if !is_trusted_portal_url(&current) {
+            return Err("认证重定向离开了东北大学 HTTPS 域名，已停止请求".into());
+        }
+        let remaining = Duration::from_secs(18)
+            .checked_sub(started.elapsed())
+            .filter(|d| !d.is_zero())
+            .ok_or("门户认证连接超时，请检查网络后重试")?;
+        let mut request = client
+            .get(current.clone())
+            .timeout(remaining.min(Duration::from_secs(12)));
+        if let Some(cookie) = cookie_header_for_url(state, &current) {
+            request = request.header(reqwest::header::COOKIE, cookie);
+        }
+        let mut response = request
+            .send()
+            .await
+            .map_err(|_| "门户连接失败；会话已加密保存，可检查网络后重试".to_string())?;
+        let status = response.status();
+        let response_url = response.url().clone();
+        for raw in response.headers().get_all(reqwest::header::SET_COOKIE) {
+            if let Ok(raw) = raw.to_str() {
+                absorb_response_cookie(state, &response_url, raw);
+            }
+        }
+        if status.is_redirection() {
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .ok_or("门户返回了无效重定向")?;
+            current = response_url
+                .join(location)
+                .map_err(|_| "门户返回了无效重定向".to_string())?;
+            continue;
+        }
+        if !status.is_success() {
+            return Err(format!(
+                "门户返回 HTTP {}，请在认证窗口完成登录后重试",
+                status.as_u16()
+            ));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| "门户资料读取失败")? {
+            if body.len() + chunk.len() > MAX_SESSION_FILE_BYTES as usize {
+                return Err("门户资料页面超过读取上限".into());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        return profile_from_html(&String::from_utf8_lossy(&body)).ok_or_else(|| {
+            "认证会话已加密保存，但门户暂未返回个人资料；请完成 CAS 登录后同步".into()
+        });
+    }
+    Err("门户认证跳转次数超出限制".into())
+}
+
+#[cfg(windows)]
+fn read_cookies_from_login_window(window: WebviewWindow<Wry>) -> Result<Vec<StoredCookie>, String> {
+    use webview2_com::{
+        take_pwstr, GetCookiesCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+    };
+    use windows::core::{Interface, BOOL, PCWSTR, PWSTR};
+    let (sender, receiver) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |platform| {
+            let callback_sender = sender.clone();
+            let setup = (|| -> windows::core::Result<()> {
+                unsafe {
+                    let manager = platform
+                        .controller()
+                        .CoreWebView2()?
+                        .cast::<ICoreWebView2_2>()?
+                        .CookieManager()?;
+                    manager.GetCookies(
+                        PCWSTR::null(),
+                        &GetCookiesCompletedHandler::create(Box::new(move |error, cookies| {
+                            let result = (|| -> windows::core::Result<Vec<StoredCookie>> {
+                                error?;
+                                let mut saved = Vec::new();
+                                if let Some(cookies) = cookies {
+                                    let mut count = 0;
+                                    cookies.Count(&mut count)?;
+                                    for i in 0..count.min(4096) {
+                                        let native = cookies.GetValueAtIndex(i)?;
+                                        let mut ptr = PWSTR::null();
+                                        native.Domain(&mut ptr)?;
+                                        let raw_domain = take_pwstr(ptr);
+                                        let domain =
+                                            raw_domain.trim_start_matches('.').to_ascii_lowercase();
+                                        if !is_neu_host(&domain) {
+                                            continue;
+                                        }
+                                        native.Name(&mut ptr)?;
+                                        let name = take_pwstr(ptr);
+                                        native.Value(&mut ptr)?;
+                                        let value = take_pwstr(ptr);
+                                        native.Path(&mut ptr)?;
+                                        let path = take_pwstr(ptr);
+                                        if name.is_empty()
+                                            || value.is_empty()
+                                            || value.len() > 16_384
+                                            || !path.starts_with('/')
+                                        {
+                                            continue;
+                                        }
+                                        let mut secure = BOOL::default();
+                                        native.IsSecure(&mut secure)?;
+                                        let mut http_only = BOOL::default();
+                                        native.IsHttpOnly(&mut http_only)?;
+                                        let mut session = BOOL::default();
+                                        native.IsSession(&mut session)?;
+                                        let mut expiry = 0.0;
+                                        native.Expires(&mut expiry)?;
+                                        let mut same_site = COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX;
+                                        native.SameSite(&mut same_site)?;
+                                        let cookie = StoredCookie {
+                                            name,
+                                            value,
+                                            path,
+                                            domain: Some(domain.clone()),
+                                            host_scope: domain,
+                                            secure: secure.as_bool(),
+                                            http_only: http_only.as_bool(),
+                                            host_only: !raw_domain.starts_with('.'),
+                                            expires: (!session.as_bool() && expiry >= 0.0)
+                                                .then_some(expiry as i64),
+                                            same_site: Some(
+                                                match same_site {
+                                                    COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT => {
+                                                        "Strict"
+                                                    }
+                                                    COREWEBVIEW2_COOKIE_SAME_SITE_KIND_NONE => {
+                                                        "None"
+                                                    }
+                                                    _ => "Lax",
+                                                }
+                                                .to_string(),
+                                            ),
+                                        };
+                                        if cookie_is_current(&cookie) {
+                                            saved.push(cookie);
+                                        }
+                                    }
+                                }
+                                Ok(saved)
+                            })();
+                            let _ = callback_sender
+                                .send(result.map_err(|_| "读取认证 Cookie 失败".to_string()));
+                            Ok(())
+                        })),
+                    )
+                }
+            })();
+            if setup.is_err() {
+                let _ = sender.send(Err("无法读取校园认证窗口".to_string()));
+            }
+        })
+        .map_err(|_| "无法访问校园认证窗口".to_string())?;
+    receiver
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "校园认证窗口响应超时".to_string())?
+}
+
+#[cfg(not(windows))]
+fn read_cookies_from_login_window(_: WebviewWindow<Wry>) -> Result<Vec<StoredCookie>, String> {
+    Err("当前 Cookie 桥仅支持 Windows".into())
+}
+
+fn write_current_state(app: &AppHandle, state: &StoredState, revision: u64) -> Result<(), String> {
+    let _guard = SESSION_WRITE.lock().map_err(|_| "会话保存锁不可用")?;
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("会话操作已取消".into());
+    }
+    write_state(app, state)
+}
+
+#[tauri::command]
+fn load_local_state(window: WebviewWindow<Wry>, app: AppHandle) -> Result<LocalStateView, String> {
+    trusted_local_main(&window)?;
+    let state = read_state(&app)?;
+    Ok(LocalStateView::from(&state))
+}
+
+#[tauri::command]
+async fn open_cas_login(window: WebviewWindow<Wry>, app: AppHandle) -> Result<(), String> {
+    trusted_local_main(&window)?;
+    if let Some(existing) = app.get_webview_window("cas-login") {
+        existing
+            .show()
+            .map_err(|_| "无法显示学校统一认证窗口".to_string())?;
+        existing
+            .set_focus()
+            .map_err(|_| "无法切换到学校统一认证窗口".to_string())?;
+        return Ok(());
+    }
+    let state = read_state(&app).unwrap_or_default();
+    let revision = SESSION_REVISION.load(Ordering::SeqCst);
+    let blank = Url::parse("about:blank").map_err(|error| error.to_string())?;
+    let login = WebviewWindowBuilder::new(&app, "cas-login", WebviewUrl::External(blank))
+        .title("东北大学统一身份认证")
+        .inner_size(1040.0, 780.0)
+        .center()
+        .incognito(true)
+        .on_navigation(|url| url.as_str() == "about:blank" || is_trusted_portal_url(url))
+        .build()
+        .map_err(|_| "无法打开学校统一认证窗口".to_string())?;
+    let restore = login.clone();
+    tauri::async_runtime::spawn_blocking(move || restore_session_cookies(restore, state))
+        .await
+        .map_err(|_| "恢复认证会话失败")??;
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        let _ = login.close();
+        return Err("认证操作已取消".into());
+    }
+    login
+        .navigate(Url::parse(CAS_LOGIN_URL).map_err(|error| error.to_string())?)
+        .map_err(|_| "无法载入学校 CAS 登录页".to_string())
+}
+
+fn state_after_capture(previous: StoredState, cookies: Vec<StoredCookie>) -> StoredState {
+    let old_auth: Vec<_> = previous
+        .cookies
+        .iter()
+        .filter(|c| is_auth_cookie(c))
+        .collect();
+    let new_auth: Vec<_> = cookies.iter().filter(|c| is_auth_cookie(c)).collect();
+    let unchanged = !old_auth.is_empty()
+        && old_auth.len() == new_auth.len()
+        && old_auth.iter().all(|old| {
+            new_auth.iter().any(|new| {
+                old.name == new.name
+                    && old.value == new.value
+                    && old.domain == new.domain
+                    && old.path == new.path
+                    && old.host_only == new.host_only
+            })
+        });
+    StoredState {
+        cookies,
+        profile: if unchanged { previous.profile } else { None },
+    }
+}
+
+#[tauri::command]
+async fn capture_login_state(
+    window: WebviewWindow<Wry>,
+    app: AppHandle,
+) -> Result<LocalStateView, String> {
+    trusted_local_main(&window)?;
+    let login = app
+        .get_webview_window("cas-login")
+        .ok_or_else(|| "请先打开 CAS 认证窗口并完成登录".to_string())?;
+    let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    // Native WebView2 callbacks run on the UI thread; only wait on a blocking worker.
+    let cookies =
+        tauri::async_runtime::spawn_blocking(move || read_cookies_from_login_window(login.clone()))
+            .await
+            .map_err(|_| "读取认证窗口失败".to_string())??;
+    if !cookies.iter().any(is_auth_cookie) {
+        return Err("尚未读取到认证票据，请先在学校页面完成登录".into());
+    }
+    let previous = read_state(&app).unwrap_or_default();
+    let mut state = state_after_capture(previous, cookies);
+    write_current_state(&app, &state, revision)?;
+    let result = fetch_portal_profile(&mut state).await;
+    if let Ok(profile) = &result {
+        state.profile = Some(profile.clone());
+    }
+    write_current_state(&app, &state, revision)?;
+    if let Some(login) = app.get_webview_window("cas-login") {
+        let snapshot = state.clone();
+        let _ =
+            tauri::async_runtime::spawn_blocking(move || restore_session_cookies(login, snapshot))
+                .await;
+    }
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("会话同步已取消".into());
+    }
+    let mut view = LocalStateView::from(&state);
+    view.sync_error = result.err();
+    Ok(view)
+}
+
+#[tauri::command]
+async fn open_service(
+    window: WebviewWindow<Wry>,
+    app: AppHandle,
+    name: String,
+    url: String,
+) -> Result<(), String> {
+    trusted_local_main(&window)?;
+    if !is_allowed_service_url(&url) {
+        return Err("该地址不在已知校园服务或官方目录范围内".into());
+    }
+    let destination = Url::parse(&url).map_err(|_| "服务地址无效".to_string())?;
+    let host = destination
+        .host_str()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let label = format!(
+        "service-{}",
+        NEXT_SERVICE_WINDOW.fetch_add(1, Ordering::Relaxed)
+    );
+    let revision = SESSION_REVISION.load(Ordering::SeqCst);
+    let blank = Url::parse("about:blank").map_err(|error| error.to_string())?;
+    let service = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(blank))
+        .title(format!("{name} · 智慧东大"))
+        .inner_size(1120.0, 800.0)
+        .center()
+        .incognito(true)
+        .on_navigation(|url| url.as_str() == "about:blank" || is_allowed_service_url(url.as_str()))
+        .build()
+        .map_err(|_| "无法打开服务窗口".to_string())?;
+    if is_neu_host(&host) {
+        let state = read_state(&app)?;
+        let restore = service.clone();
+        tauri::async_runtime::spawn_blocking(move || restore_session_cookies(restore, state))
+            .await
+            .map_err(|_| "恢复服务会话失败")??;
+    }
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        let _ = service.close();
+        return Err("服务打开已取消".into());
+    }
+    service
+        .navigate(destination)
+        .map_err(|_| "无法载入校园服务页面".to_string())
+}
+
+#[tauri::command]
+async fn clear_local_session(
+    window: WebviewWindow<Wry>,
+    app: AppHandle,
+) -> Result<LocalStateView, String> {
+    trusted_local_main(&window)?;
+    SESSION_REVISION.fetch_add(1, Ordering::SeqCst);
+    {
+        let _guard = SESSION_WRITE.lock().map_err(|_| "会话保存锁不可用")?;
+        let path = session_path(&app)?;
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("无法清除本地加密会话".into()),
+        }
+    }
+    for (label, remote) in app.webview_windows() {
+        if label != "main" {
+            let _ = remote.clear_all_browsing_data();
+            let _ = remote.close();
+        }
+    }
+    Ok(LocalStateView::from(&StoredState::default()))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            load_local_state,
+            open_cas_login,
+            capture_login_state,
+            open_service,
+            clear_local_session
+        ])
+        .run(tauri::generate_context!())
+        .expect("智慧东大桌面原型启动失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_urls_are_restricted_to_catalog_domains_and_known_legacy_hosts() {
+        assert!(is_allowed_service_url("https://ehall.neu.edu.cn/service"));
+        assert!(is_allowed_service_url("https://neu.edu.cn/"));
+        assert!(is_allowed_service_url("https://www.moe.gov.cn/"));
+        assert!(is_allowed_service_url("https://scholar.edu.cn/"));
+        assert!(is_allowed_service_url("http://210.30.202.96:8080/jwapp"));
+        assert!(!is_allowed_service_url(
+            "https://neu.edu.cn.attacker.invalid/"
+        ));
+        assert!(!is_allowed_service_url("https://evilneu.edu.cn/"));
+        assert!(!is_allowed_service_url("https://attacker.gov.cn/"));
+        assert!(!is_allowed_service_url("http://127.0.0.1:1420/"));
+        assert!(!is_allowed_service_url("http://210.30.202.96:8081/"));
+        assert!(!is_allowed_service_url("javascript:alert(1)"));
+        assert!(!is_allowed_service_url(
+            "https://user:secret@personal.neu.edu.cn/"
+        ));
+    }
+
+    #[test]
+    fn portal_redirects_require_https_and_real_neu_domain_boundaries() {
+        assert!(is_trusted_portal_url(
+            &Url::parse("https://pass.neu.edu.cn/tpass/login").unwrap()
+        ));
+        assert!(is_trusted_portal_url(
+            &Url::parse("https://personal.neu.edu.cn/portal").unwrap()
+        ));
+        assert!(!is_trusted_portal_url(
+            &Url::parse("https://personal.neu.edu.cn.attacker.invalid/").unwrap()
+        ));
+        assert!(!is_trusted_portal_url(
+            &Url::parse("http://personal.neu.edu.cn/portal").unwrap()
+        ));
+        assert!(!is_trusted_portal_url(
+            &Url::parse("https://example.com/").unwrap()
+        ));
+    }
+
+    #[test]
+    fn cookie_reuse_preserves_host_path_security_and_expiry() {
+        let origin = Url::parse("https://pass.neu.edu.cn/tpass/login").unwrap();
+        let mut state = StoredState::default();
+        absorb_response_cookie(
+            &mut state,
+            &origin,
+            "CASTGC=cas; Path=/tpass; Secure; HttpOnly; SameSite=Lax",
+        );
+        absorb_response_cookie(
+            &mut state,
+            &origin,
+            "shared=parent; Domain=neu.edu.cn; Path=/; Secure",
+        );
+        absorb_response_cookie(
+            &mut state,
+            &origin,
+            "bad=foreign; Domain=attacker.invalid; Path=/",
+        );
+        assert_eq!(state.cookies.len(), 2);
+        assert_eq!(
+            cookie_header_for_url(&state, &origin).as_deref(),
+            Some("CASTGC=cas; shared=parent")
+        );
+        assert_eq!(
+            cookie_header_for_url(
+                &state,
+                &Url::parse("https://personal.neu.edu.cn/portal").unwrap()
+            )
+            .as_deref(),
+            Some("shared=parent")
+        );
+        assert_eq!(
+            cookie_header_for_url(
+                &state,
+                &Url::parse("https://pass.neu.edu.cn/tpassX").unwrap()
+            )
+            .as_deref(),
+            Some("shared=parent")
+        );
+        assert_eq!(
+            cookie_header_for_url(
+                &state,
+                &Url::parse("https://sub.pass.neu.edu.cn/tpass").unwrap()
+            )
+            .as_deref(),
+            Some("shared=parent")
+        );
+        assert!(cookie_header_for_url(
+            &state,
+            &Url::parse("http://pass.neu.edu.cn/tpass").unwrap()
+        )
+        .is_none());
+        assert!(cookie_header_for_url(
+            &state,
+            &Url::parse("https://neu.edu.cn.attacker.invalid/tpass").unwrap()
+        )
+        .is_none());
+        let roundtrip: StoredState =
+            serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+        assert_eq!(roundtrip, state);
+        assert!(state.cookies[0].host_only && state.cookies[0].http_only);
+        assert_eq!(state.cookies[0].same_site.as_deref(), Some("Lax"));
+        absorb_response_cookie(
+            &mut state,
+            &origin,
+            "CASTGC=expired; Path=/tpass; Secure; Max-Age=0",
+        );
+        assert_eq!(
+            cookie_header_for_url(&state, &origin).as_deref(),
+            Some("shared=parent")
+        );
+    }
+
+    #[test]
+    fn every_bundled_service_is_openable_and_auth_targets_the_portal() {
+        let catalog: Vec<serde_json::Value> = serde_json::from_str(SERVICE_CATALOG).unwrap();
+        for service in catalog {
+            let raw = service["url"].as_str().unwrap();
+            assert!(is_allowed_service_url(raw), "unopenable service: {raw}");
+        }
+        assert!(portal_hosts().contains(&"pass.neu.edu.cn".to_string()));
+        let cas = Url::parse(CAS_LOGIN_URL).unwrap();
+        assert!(cas.query_pairs().any(|(key, value)| key == "service"
+            && value.starts_with("https://personal.neu.edu.cn/portal/")));
+    }
+
+    #[test]
+    fn profile_parser_handles_nested_objects_and_escaped_braces() {
+        let html = r#"<script>window.userInfoDSL = {"uid":42,"name":"Alice {A}","xgh":"20250001","depart":"计算机学院"};</script>"#;
+        let profile = profile_from_html(html).unwrap();
+        assert_eq!(profile.uid, "42");
+        assert_eq!(profile.name, "Alice {A}");
+        assert_eq!(profile.xgh, "20250001");
+        assert!(profile_from_html("window.userInfoDSL = {\"notice\":true}").is_none());
+    }
+
+    #[test]
+    fn local_state_response_never_contains_cookie_values() {
+        let state = StoredState {
+            cookies: vec![StoredCookie {
+                name: "CASTGC".into(),
+                value: "never-return-this".into(),
+                domain: None,
+                path: "/".into(),
+                secure: true,
+                http_only: true,
+                host_scope: "pass.neu.edu.cn".into(),
+                host_only: true,
+                expires: None,
+                same_site: None,
+            }],
+            profile: Some(Profile {
+                name: "东大学子".into(),
+                ..Profile::default()
+            }),
+        };
+        let view = serde_json::to_string(&LocalStateView::from(&state)).unwrap();
+        assert!(view.contains("东大学子"));
+        assert!(view.contains("has_session"));
+        assert!(!view.contains("CASTGC"));
+        assert!(!view.contains("never-return-this"));
+    }
+
+    #[test]
+    fn offline_sync_retains_only_the_same_accounts_cached_profile() {
+        let mut previous = StoredState::default();
+        absorb_response_cookie(
+            &mut previous,
+            &Url::parse("https://pass.neu.edu.cn/tpass/login").unwrap(),
+            "CASTGC=same-account; Path=/tpass; Secure; HttpOnly",
+        );
+        previous.profile = Some(Profile {
+            name: "Cached user".into(),
+            ..Profile::default()
+        });
+        let mut cookies = previous.cookies.clone();
+        assert_eq!(
+            state_after_capture(previous.clone(), cookies.clone()).profile,
+            previous.profile
+        );
+        cookies[0].value = "another-account".into();
+        assert!(state_after_capture(previous, cookies).profile.is_none());
+        let mut unrelated = StoredState::default();
+        absorb_response_cookie(
+            &mut unrelated,
+            &Url::parse("https://jwxt.neu.edu.cn/").unwrap(),
+            "SESS_ID=service-only; Path=/",
+        );
+        assert!(!LocalStateView::from(&unrelated).has_session);
+    }
+
+    #[test]
+    fn windows_dpapi_protects_and_rejects_modified_session_bytes() {
+        let plaintext = br#"{"cookies":[],"profile":null}"#;
+        let encrypted = dpapi_protect(plaintext).expect("Windows DPAPI should be available");
+        assert_ne!(encrypted, plaintext);
+        assert_eq!(dpapi_unprotect(&encrypted).unwrap(), plaintext);
+        let mut tampered = encrypted;
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0x40;
+        assert!(dpapi_unprotect(&tampered).is_err());
+    }
+}
