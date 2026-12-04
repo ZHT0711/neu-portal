@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "7bd05615d4e6f79faf8e0c86abfaa5b31038025c",
+  "headAtMeasurement": "249eb8e550d4d396d7d36c01e4a2fb21609d8b72",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -535,7 +535,7 @@
     "repository": {
       "files": 137,
       "rawLines": 35474,
-      "bytes": 1504001
+      "bytes": 1503915
     },
     "flutterLib": {
       "files": 35,
@@ -545,7 +545,7 @@
     "tauriClientWithNativeAndTools": {
       "files": 54,
       "rawLines": 13946,
-      "bytes": 705530
+      "bytes": 705444
     },
     "files": [
       {
@@ -1121,8 +1121,8 @@
       {
         "path": "prototypes/tauri/tools/run-ios-smoke.sh",
         "lines": 99,
-        "bytes": 5781,
-        "sha256": "dd491bfe1beed4e53e03696414ed533502cc3f85b1351011c037df520f30ae9b"
+        "bytes": 5695,
+        "sha256": "e33b8bff6236a3f1a50ee7ca85dd5d74eb7f7c063d17efb58898105cb6386c90"
       },
       {
         "path": "prototypes/tauri/tools/run-mobile-smoke.sh",

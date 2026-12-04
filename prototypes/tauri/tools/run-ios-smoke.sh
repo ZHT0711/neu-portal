@@ -51,7 +51,7 @@ print(json.dumps(result, ensure_ascii=False))
 PY
 xcrun simctl install "$simulator" "$app"
 started=$SECONDS
-SIMCTL_CHILD_NEU_IOS_STARTUP_DIAGNOSTICS=1 xcrun simctl launch --stdout "$PWD/outputs/ios-app-stdout.log" --stderr "$PWD/outputs/ios-app-stderr.log" "$simulator" "$bundle" | tee outputs/ios-first-launch.log
+SIMCTL_CHILD_NEU_IOS_STARTUP_DIAGNOSTICS=1 xcrun simctl launch "$simulator" "$bundle" | tee outputs/ios-first-launch.log
 container=$(xcrun simctl get_app_container "$simulator" "$bundle" data)
 ready=false
 for attempt in $(seq 1 30); do

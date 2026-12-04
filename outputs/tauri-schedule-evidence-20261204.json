@@ -302,7 +302,7 @@
     "checks": ["fixed opt-in DOM readiness diagnostics without page text", "bounded wait for readiness", "nonblank content excluding system bars", "same PID after readiness", "WebKit logs on failure"],
     "swiftSyntaxParseExit": 0,
     "bashSyntaxExit": 0,
-    "ci": null,
-    "scope": "Local actual PNG counterexample/control; macOS native compile and runtime still pending"
+    "ci": { "commit": "249eb8e550d4d396d7d36c01e4a2fb21609d8b72", "run": 47335852685, "windowsAndroidProofPassed": true, "swiftCompilePassed": true, "iosRuntimePassed": false, "failure": "Invalid device: --stdout; optional simctl launch redirection removed" },
+    "scope": "Actual PNG counterexample/control and macOS Swift compile passed; native frontend readiness still pending corrected launch command"
   }
 }
