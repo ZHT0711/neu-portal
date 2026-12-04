@@ -5,11 +5,13 @@ on:
     branches: [main, perf/service-search-index]
     paths:
       - 'prototypes/tauri/**'
+      - 'assets/bridges/**'
       - '.github/workflows/tauri-parity.yml'
       - 'outputs/tauri-invariants-*.md'
   pull_request:
     paths:
       - 'prototypes/tauri/**'
+      - 'assets/bridges/**'
       - '.github/workflows/tauri-parity.yml'
       - 'outputs/tauri-invariants-*.md'
   workflow_dispatch:

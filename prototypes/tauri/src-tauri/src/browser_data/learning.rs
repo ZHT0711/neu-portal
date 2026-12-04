@@ -5,13 +5,13 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use url::Url;
 
-const DISCOVER: &str = include_str!("../../../assets/bridges/mooc_discover.js");
+const DISCOVER: &str = include_str!("../../../../../assets/bridges/mooc_discover.js");
 const MOOC: &str = concat!(
-    include_str!("../../../assets/bridges/mooc_parser.js"),
+    include_str!("../../../../../assets/bridges/mooc_parser.js"),
     "\n",
-    include_str!("../../../assets/bridges/mooc_course.js")
+    include_str!("../../../../../assets/bridges/mooc_course.js")
 );
-const CX_PAGE: &str = include_str!("../../../assets/bridges/chaoxing_page.js");
+const CX_PAGE: &str = include_str!("../../../../../assets/bridges/chaoxing_page.js");
 const CX_META: &str = include_str!("../../../assets/bridges/chaoxing_meta.js");
 const CX_ENC: &str = include_str!("../../../assets/bridges/chaoxing_enc.js");
 

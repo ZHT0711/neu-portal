@@ -1,53 +1,56 @@
-# 智慧东大桌面原型（Tauri 2 / Windows）
+# 智慧东大 Tauri 客户端
 
-独立构建的 Windows 桌面原型。开发目录为 `E:/NEUPortal-tauri`，GitHub 中的源码放在 `prototypes/tauri`。它沿用原项目的校徽及 59 项服务目录，提供离线检索、常用入口、学校官方认证窗口与加密会话保存。
+主工程为本仓库的 `prototypes/tauri`，Flutter 客户端与 `assets/bridges/` 保留作为行为依据。历史独立目录 `E:/NEUPortal-tauri` 不再同步编辑。功能迁移验收以根目录 `outputs/tauri-parity-requirements.md` 为准，尚未完成全量验收。
 
-## 运行与构建
+## 构建
 
-需要 Windows 10/11、Node.js/npm、Rust MSVC 工具链、Microsoft Edge WebView2 Runtime。在本子工程目录执行：
+需要 Node.js 22、Rust 与目标平台工具链；Windows 另需 MSVC 和 WebView2，Android 需要 SDK/NDK 与 JDK 21，iOS 需要 macOS/Xcode。必须检出整个仓库：Rust 在编译时直接嵌入根目录的共享 `assets/bridges/`，运行时不读源码文件，也不下载远程脚本。
 
-```powershell
+在本目录执行：
+
+```sh
 npm ci
 npm run tauri -- dev
-```
-
-生成独立 EXE：
-
-```powershell
 npm run tauri -- build --no-bundle
 ```
 
-产物为 `src-tauri/target/release/neu-portal-tauri.exe`。当前交付 EXE，不生成安装包。前端使用 TypeScript/Vite，不依赖在线字体或远程脚本；Vite 排除 Rust 构建目录，避免 Windows DLL 文件锁使开发服务器退出。
+Windows 默认输出 `src-tauri/target/release/neu-portal-tauri.exe`。移动端：
 
-## 登录与服务
+```sh
+npm run tauri -- android build --debug --target x86_64 --apk
+npm run tauri -- ios init --ci --skip-targets-install
+npm run tauri -- ios build --ci --debug --target aarch64-sim
+```
 
-1. 首页和服务大厅的 59 项目录在本地加载；检索、分类与切页无需联网。支持中文输入、`Ctrl+K` 和 `/` 搜索。
-2. “学校统一认证”打开独立 WebView2 窗口，访问学校 CAS，并携带返回公开门户的 service。密码、短信和扫码由学校网页处理，客户端没有密码输入框。
-3. 在学校页面认证后，回主窗口点击“同步登录状态”。Windows 原生 Cookie 桥保留域、host-only、Path、有效期、Secure、HttpOnly 与 SameSite；Rust 跟随受限的 HTTPS 跳转，并吸收续期响应中的 Cookie。总连接预算 18 秒。
-4. Cookie 和已获取资料使用 Windows DPAPI `CurrentUser` 加密，原子替换保存到 `%LOCALAPPDATA%/cn.neu.portal.desktop/session.dpapi`。加密不可用时返回错误，不使用明文回退。启动先读本地快照，联网同步由用户触发。同一会话同步失败保留已缓存资料；认证票据变化时，清除旧资料以避免混用账号。
-5. 服务在独立、无持久化浏览器资料的窗口中打开。Cookie 按原始域和路径适用范围恢复，支持学校 SSO 跳转。远程认证/服务窗口没有原生能力；后端命令另检查调用窗口和本地来源。
-6. “清除此设备的加密会话”会删除快照、使在途同步失效，并清理、关闭认证与服务窗口。
+iOS 自定义桥位于 `src-tauri/ios/`，通过 Swift Package 链接。`gen/apple` 是生成的应用工程，不承载手工维护的桥接源码。Android 桥位于 `src-tauri/gen/android`；Rust HTTPS 使用 Android 系统证书校验器，插件加载时初始化 JVM 绑定，Java verifier 版本跟随 Cargo.lock。
 
-原型没有读取或迁移 Flutter 客户端保存的密码、Cookie 或账号。
+## 已实现与待验证范围
+
+客户端包含密码认证/短信挑战与官方网页认证入口、加密会话、线路选择、门户首页/课表/服务目录、成绩/校园卡/学习任务的接口或固定网页采集、偏好/主题/辅助功能和离线演示。原生服务页返回主应用时保留文档供同步，显式关闭或替换使旧采集失效并释放视图。
+
+账户数据仅在服务器资料确认相同账号后保留，退出或切换账号使旧异步结果失效。Windows DPAPI、Android Keystore AES-GCM、iOS Keychain 保存设备会话；不读取 Flutter 已存的密码或 Cookie。远程页面没有主窗口 IPC 能力，采集脚本由客户端固定嵌入，不能由调用方传入任意脚本。
+
+这些实现不代表真实校园登录、扫码、续期、所有服务可达、浏览器权限/新窗口、真实手机、发行签名安装升级或全部平台业务流程已通过。服务目录与教学数据接口可能随校园系统变化。当前也没有全应用 100× 或整库减半的证据。
 
 ## 验证
 
-```powershell
+```sh
 npm run build
-cargo check --manifest-path src-tauri/Cargo.toml
+node tools/test-domain.mjs
 cargo test --release --features tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
+node ../../tools/test_learning_bridges.mjs
 ```
 
-Rust 测试覆盖服务地址边界、Cookie 域/路径/安全属性/过期、CAS service、资料解析、账号资料隔离以及 DPAPI 往返和篡改检测。前端检查需要 Chrome；先在另一个终端启动 `npm run dev`，再运行 `npm run test:ui`，覆盖服务搜索、空结果、中文输入组合、快捷键和最小桌面宽度。
+先启动 `npm run dev -- --host 127.0.0.1 --port 1422`，再运行：
 
-`tools/smoke-native.cjs` 检查实际 Release EXE 的嵌入资源、本地桥、地址限制、独立认证窗口、远程原生调用拒绝、Cookie API 响应与清除会话。它要求空的原型会话，并以认证域下的离线页面替身检查权限，不执行真实学校认证。运行该检查时，仅为被测 EXE 进程设置 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9237`，随后运行 `node tools/smoke-native.cjs`。调试端口不写入生产配置。
+```sh
+NEU_PREVIEW_URL=http://127.0.0.1:1422 node tools/smoke-ui.cjs
+```
 
-`tools/smoke-session.cjs` 进一步以合成资料验证两次独立进程启动后的 DPAPI 快照和原生 Cookie 恢复。它拒绝已有原型会话，只在离线页面替身中检查认证 Cookie；通过 `NEU_NATIVE_EXE` 指定被测 EXE。清理时只删除本次创建的合成快照，不操作其他用户资料。
+PowerShell 请用 `$env:NEU_PREVIEW_URL = 'http://127.0.0.1:1422'` 设置环境变量。
 
-最终验证记录见 Flutter 仓库的 `outputs/login-performance-20261202.md`。测试与截图输出在本工程的 `outputs/`，未纳入源码。
+`tools/smoke-native.cjs` 和 `tools/smoke-session.cjs` 使用实际 Windows 原生窗口及合成会话；必须使用隔离测试 identifier/数据目录，不能对已有真实会话运行。后者还需 debug 构建的 `NEU_TAURI_OFFLINE_SMOKE=1` 网络隔离开关。
 
-## 当前范围
+`NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh` 安装 Android APK，运行原生 WebView 拦截夹具与独立 Rust 公开 HTTPS 请求；脚本只接受明确指定的隔离模拟器。`tools/run-ios-smoke.sh` 在一次性 macOS CI runner 创建新模拟器，验证安装、启动、短时进程存活并保存截图，结束删除该模拟器。
 
-这是 Windows 可运行原型。课表、考试、成绩、校园卡、新闻/待办完整同步与手机端原生桥尚未迁移。内网服务需要校园网络或学校提供的 VPN；原型尚未实现 Flutter 版本的自动 WebVPN 选路。
-
-没有使用真实学校账号验证端到端登录、短信/扫码或跨重启 SSO 续期；DPAPI 与 Cookie 边界测试不能替代这些验证。Android 的 Cookie API 需要专门原生桥，iOS 构建与运行需要 macOS/iPhone。59 项目录来自原项目，不表示已验证所有学校服务当前可达。
+CI 在 `.github/workflows/tauri-parity.yml`。验证范围、产物哈希和已发现反例见根目录 `outputs/tauri-mobile-webview-20261204.md`、`outputs/tauri-invariants-20261203.md`。本目录 `outputs/` 保存本地日志，不纳入源码。共享采集脚本改动也会触发 Tauri CI；CG 和学习通专用扩展保留在本子工程中。

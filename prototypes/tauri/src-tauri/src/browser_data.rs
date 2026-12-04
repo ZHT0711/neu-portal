@@ -13,8 +13,8 @@ use url::Url;
 use bridge::Collection;
 pub use bridge::{cancel, cancel_all};
 
-const GRADES: &str = include_str!("../../assets/bridges/grades.js");
-const CARD: &str = include_str!("../../assets/bridges/card.js");
+const GRADES: &str = include_str!("../../../../assets/bridges/grades.js");
+const CARD: &str = include_str!("../../../../assets/bridges/card.js");
 const CG: &str = include_str!("../../assets/bridges/cg.js");
 const MAX_REPORT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_COURSES: usize = 1000;
