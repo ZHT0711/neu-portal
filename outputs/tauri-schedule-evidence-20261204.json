@@ -149,9 +149,9 @@
     }
   },
   "latestSourceMetrics": {
-    "rawLines": 35268,
+    "rawLines": 35334,
     "flutterLibRawLines": 14415,
-    "tauriClientWithNativeAndToolsRawLines": 13740,
+    "tauriClientWithNativeAndToolsRawLines": 13806,
     "baselineRawLines": 20095,
     "halfRepositoryAchieved": false
   },
@@ -174,7 +174,7 @@
   },
   "schedulePeriodGrid": {
     "sourceReference": "lib/pages/schedule_page.dart _Grid, _PeriodColumn, _DayColumn",
-    "workingTreeCommit": null,
+    "workingTreeCommit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e",
     "buildExit": 0,
     "lspErrors": 0,
     "domainTests": 29,
@@ -198,7 +198,7 @@
     ],
     "pageOverflow": false,
     "gridContained": true,
-    "ci": null,
+    "ci": { "commit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e", "run": 47280744316, "allFourJobsSuccessful": true },
     "scope": "Chrome + mocked native IPC and timetable data; period/day event detail and delete identity tested; current date/time from runner; no authenticated school data, holiday/exam-week actual portal, iOS/Android schedule interaction",
     "periods": {
       "count": 5,
@@ -228,5 +228,69 @@
       ],
       "holidayLabelTested": true
     }
+  },
+  "scheduleInteractionFollowup": {
+    "baseCommit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e",
+    "buildExit": 0,
+    "domainTests": 29,
+    "ui": {
+      "passed": true,
+      "services": 62,
+      "browser": "158.0.8127.91",
+      "checks": [
+        "home",
+        "merged campus/local service directory and missing topic links",
+        "incremental indexed search keeps catalog DOM stable",
+        "empty results and official smart search action",
+        "IME composition",
+        "Ctrl K",
+        "category filter",
+        "learning and card shortcuts remain reachable with a retained search query",
+        "exact same-time course details in both schedule views",
+        "same-period courses stay within separate day lanes",
+        "Enter and Space activate day courses and retain focus",
+        "service query survives page navigation",
+        "schedule navigation issues a single week request",
+        "complete demo application catalog",
+        "demo hot-search chips",
+        "planner add/delete persistence",
+        "anonymous first and last planner event, reload persistence and cross-week selection",
+        "adjacent same-name local exams retain independent delete actions after reload",
+        "schedule offers standard paired periods, Monday-Sunday and current-time line",
+        "official calendar uses the native service browser contract",
+        "date jump requests selected week once and rejects late prior-week response",
+        "home requests and shows today while preserving future schedule selection",
+        "narrow planner viewport",
+        "grades page",
+        "card page",
+        "learning page",
+        "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+        "cached dashboard field and week stale-state labeling",
+        "settings theme and accessibility preferences",
+        "mobile system dynamic accent",
+        "mobile layout",
+        "no external requests or page exceptions"
+      ]
+    },
+    "redLog": "prototypes/tauri/outputs/resume-ui-before.log",
+    "redExit": 1,
+    "counterexample": "Retaining a service search query hid learning/card shortcuts (0 instead of 2). Prior name/start-only course lookup could select the wrong same-time course.",
+    "greenLog": "prototypes/tauri/outputs/resume-ui-final.log",
+    "greenExit": 0,
+    "widths": [
+      1280,
+      1024,
+      850,
+      700,
+      390
+    ],
+    "sourceLspConfirmedClean": true,
+    "smokeScriptLsp": "timed out; node --check and executed UI suite passed",
+    "screenshots": [
+      "prototypes/tauri/outputs/schedule-conflicts-390.png",
+      "prototypes/tauri/outputs/schedule-details-1280.png"
+    ],
+    "scope": "Chrome and mocked IPC only. Exact duplicate-course selection, bounded conflict lanes, native button Enter/Space activation and focus preservation, persistent service shortcuts. No real campus authentication or mobile schedule business verification.",
+    "ci": null
   }
 }

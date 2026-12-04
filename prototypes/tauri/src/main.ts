@@ -550,12 +550,12 @@ function renderScheduleEventDetail(occurrence: CourseOccurrence): HTMLElement {
 }
 function renderDayCalendar(weekNo: number, dates: readonly string[], all: readonly CourseOccurrence[]): HTMLElement {
   const grid = el('section', 'week-grid card'); grid.setAttribute('aria-label', `第 ${weekNo} 周课程日历`);
-  dates.forEach((date, index) => {
-    const day = el('button', `calendar-day${date === state.selectedDate ? ' selected' : ''}${date === isoDate(new Date()) ? ' today' : ''}`); day.type = 'button'; day.dataset.date = date; day.setAttribute('aria-pressed', String(date === state.selectedDate));
-    const head = el('span', 'day-head'); head.append(el('small', '', ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T12:00:00`).getDay()]), el('strong', '', String(Number(date.slice(8)))), ...(isHoliday(date) ? [el('em', 'holiday-label', '休')] : [])); day.append(head);
+  dates.forEach(date => {
+    const day = el('section', `calendar-day${date === state.selectedDate ? ' selected' : ''}${date === isoDate(new Date()) ? ' today' : ''}`); day.dataset.date = date;
+    const head = button('', 'schedule-select-date', 'day-head'); head.dataset.date = date; head.setAttribute('aria-label', fmtDate(date)); head.setAttribute('aria-pressed', String(date === state.selectedDate)); head.append(el('small', '', ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T12:00:00`).getDay()]), el('strong', '', String(Number(date.slice(8)))), ...(isHoliday(date) ? [el('em', 'holiday-label', '休')] : [])); day.append(head);
     const rows = all.filter(item => item.date === date).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
-    if (!rows.length) day.append(el('span', 'day-empty', '—')); else for (const row of rows.slice(0, 3)) { const tile = el('span', `course-tile ${row.slot.kind}`); tile.dataset.scheduleEvent = 'true'; tile.dataset.date = date; tile.dataset.eventName = row.slot.name; tile.dataset.eventStart = String(row.slot.startMinutes); tile.append(el('strong', '', row.slot.name), el('small', '', `${hm(row.slot.startMinutes)} · ${row.slot.room}`)); day.append(tile); }
-    if (index === 0) day.setAttribute('aria-label', `${fmtDate(date)}，${rows.length} 项安排`); grid.append(day);
+    if (!rows.length) day.append(el('span', 'day-empty', '—')); else for (const [eventIndex, row] of rows.slice(0, 3).entries()) { const tile = button('', 'schedule-day-event', `course-tile ${row.slot.kind}`); tile.dataset.scheduleEvent = 'true'; tile.dataset.date = date; tile.dataset.eventIndex = String(eventIndex); tile.setAttribute('aria-label', `${row.slot.name}, ${hm(row.slot.startMinutes)}–${hm(row.slot.endMinutes)}, ${row.slot.room || '地点待定'}`); tile.append(el('strong', '', row.slot.name), el('small', '', `${hm(row.slot.startMinutes)} · ${row.slot.room}`)); day.append(tile); }
+    day.setAttribute('aria-label', `${fmtDate(date)}，${rows.length} 项安排`); grid.append(day);
   });
   return grid;
 }
@@ -592,20 +592,32 @@ function renderPeriodDay(date: string, occurrences: readonly CourseOccurrence[])
   const column = el('div', `schedule-day-column${date === isoDate(new Date()) ? ' today' : ''}`); column.dataset.date = date;
   const rows = [...occurrences].sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
   if (!rows.length && isHoliday(date)) column.append(el('span', 'schedule-holiday', '假期'));
-  for (const { slot } of rows) {
+  const laneEnds: number[] = [];
+  for (const [index, { slot }] of rows.entries()) {
     let first = Math.floor((periodOf(slot.startMinutes) - 1) / 2) + 1;
     let last = Math.floor((endPeriodOf(slot.endMinutes) - 1) / 2) + 1;
     first = Math.max(1, Math.min(5, first)); last = Math.max(first, Math.min(5, last));
+    let lane = laneEnds.findIndex(end => end < first);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = last;
     const event = button('', 'schedule-period-event', `schedule-period-event ${slot.kind}`);
-    event.dataset.date = date; event.dataset.scheduleEvent = 'true'; event.dataset.eventName = slot.name; event.dataset.eventStart = String(slot.startMinutes); event.style.gridRow = `${first} / ${last + 1}`;
-    event.title = `${slot.name} · ${hm(slot.startMinutes)}—${hm(slot.endMinutes)} · ${slot.room || '地点待定'}`;
+    event.dataset.date = date; event.dataset.scheduleEvent = 'true'; event.dataset.eventIndex = String(index); event.style.gridRow = `${first} / ${last + 1}`; event.style.gridColumn = String(lane + 1);
+    event.setAttribute('aria-label', `${slot.name}, ${hm(slot.startMinutes)}–${hm(slot.endMinutes)}, ${slot.room || '地点待定'}`);
     event.append(el('strong', '', slot.name), el('small', '', `${hm(slot.startMinutes)}—${hm(slot.endMinutes)}`), el('small', '', slot.room || '地点待定'));
     column.append(event);
   }
+  column.style.gridTemplateColumns = `repeat(${Math.max(1, laneEnds.length)}, minmax(0, 1fr))`;
   return column;
+}
+function renderServiceShortcuts(): HTMLElement {
+  const box = el('section', 'service-shortcuts'); box.setAttribute('aria-label', '常用工具快捷入口');
+  const learning = button('', 'go:learning', 'card service-shortcut'); learning.append(el('span', 'service-shortcut-icon', '知'), el('strong', '', '学习任务'), el('small', '', 'CG · 慕课与 SPOC · 学习通任务点'), el('span', 'service-arrow', '→'));
+  const card = button('', 'go:card', 'card service-shortcut'); card.append(el('span', 'service-shortcut-icon', '账'), el('strong', '', '校园卡'), el('small', '', '主钱包余额 · 月流水查询'), el('span', 'service-arrow', '→'));
+  box.append(learning, card); return box;
 }
 function renderServices(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('CAMPUS DIRECTORY', '校园服务', '从官方校园服务目录中检索并打开。目录信息不代表该服务当前在线。'));
+  page.append(renderServiceShortcuts());
   const controls = el('div', 'directory-controls'); const query = el('label', 'directory-search'); query.append(el('span', '', '⌕')); const input = el('input'); input.type = 'search'; input.dataset.search = 'true'; input.value = state.query; input.placeholder = '搜索服务名称或分类'; input.setAttribute('aria-label', '筛选校园服务目录'); query.append(input); controls.append(query); page.append(controls);
   const hot = renderHotSearches(); if (hot) page.append(hot);
   page.append(renderCategoryChips());
@@ -1142,6 +1154,12 @@ app.addEventListener('compositionend', event => {
   const target = event.target; if (!(target instanceof HTMLInputElement) || !target.dataset.search) return;
   state.query = target.value; syncSearchInputs(); refreshVisibleServiceResults(); target.focus(); target.setSelectionRange(target.value.length, target.value.length);
 });
+function selectScheduleEvent(element: HTMLElement): void {
+  if (!element.dataset.date || element.dataset.eventIndex === undefined) return;
+  state.selectedDate = element.dataset.date; const index = Number(element.dataset.eventIndex);
+  state.selectedScheduleEvent = localAgenda(state.selectedDate, state.week.data).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)[index] ?? null; render();
+  app.querySelector<HTMLElement>(`[data-schedule-event][data-date="${state.selectedDate}"][data-event-index="${index}"]`)?.focus({ preventScroll: true });
+}
 app.addEventListener('change', event => {
   const target = event.target;
   if (target instanceof HTMLInputElement && target.dataset.scheduleDate) { if (selectScheduleDate(target.value)) { if (state.mode === 'live') void loadWeek(); else render(); } return; }
@@ -1164,10 +1182,7 @@ app.addEventListener('submit', event => {
 app.addEventListener('click', async event => {
   const target = event.target; if (!(target instanceof Element)) return;
   const scheduleEvent = target.closest<HTMLElement>('[data-schedule-event]');
-  if (scheduleEvent?.dataset.date && scheduleEvent.dataset.eventName) {
-    const date = scheduleEvent.dataset.date; const start = Number(scheduleEvent.dataset.eventStart);
-    state.selectedDate = date; state.selectedScheduleEvent = localAgenda(date, state.week.data).find(item => item.slot.name === scheduleEvent.dataset.eventName && item.slot.startMinutes === start) ?? null; render(); return;
-  }
+  if (scheduleEvent) { selectScheduleEvent(scheduleEvent); return; }
   const day = target.closest<HTMLElement>('[data-date]'); if (day?.dataset.date) { state.selectedDate = day.dataset.date; state.selectedScheduleEvent = null; render(); return; }
   const nav = target.closest<HTMLElement>('[data-action]'); if (!nav) return;
   const action = nav.dataset.action ?? '';

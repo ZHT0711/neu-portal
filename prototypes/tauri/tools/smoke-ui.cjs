@@ -53,6 +53,14 @@ const { chromium } = require('playwright');
     assert.ok(await page.locator('input[data-search="true"]').first().evaluate(element => element === document.activeElement));
     await page.locator('[data-action="go:services"]').first().click();
     await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    assert.equal(await page.locator('.service-shortcut').count(), 2, 'services page exposes migrated learning and card shortcuts');
+    await page.locator('.service-shortcut').filter({ hasText: '学习任务' }).click();
+    await page.getByRole('heading', { name: '学习任务', exact: true }).waitFor();
+    await page.locator('[data-action="go:services"]').first().click();
+    await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    await page.locator('.service-shortcut').filter({ hasText: '校园卡' }).click();
+    await page.getByRole('heading', { name: '校园卡', exact: true }).waitFor();
+    await page.locator('[data-action="go:services"]').first().click();
     const serviceSearch = page.locator('input[data-search="true"]').last();
     await serviceSearch.fill('教务');
     assert.ok(await page.locator('.directory-grid .service-card').count() > 0);
@@ -244,7 +252,8 @@ const { chromium } = require('playwright');
           const currentWeek = args.startIso === window.__todayStart;
           const rows = currentWeek
             ? [
-                { date: window.__todayIso, slot: { name: '今日课程夹具', startMinutes: 480, endMinutes: 540, kind: 'course' } },
+                { date: window.__todayIso, slot: { name: '今日课程夹具', startMinutes: 510, endMinutes: 555, room: 'A101', kind: 'course' } },
+                { date: window.__todayIso, slot: { name: '今日课程夹具', startMinutes: 510, endMinutes: 555, room: 'B202', kind: 'course' } },
                 { date: window.__todayIso, slot: { name: '跨双节课程夹具', startMinutes: 630, endMinutes: 730, kind: 'course' } },
               ]
             : [{ date: args.startIso, slot: { name: `课表 ${args.startIso}`, startMinutes: 480, endMinutes: 540, kind: 'course' } }];
@@ -273,16 +282,41 @@ const { chromium } = require('playwright');
     await nativePage.locator('.schedule-grid').waitFor();
     assert.deepEqual(await nativePage.locator('.schedule-day-header').evaluateAll(headers => headers.map(header => Number(header.dataset.weekday))), [1, 2, 3, 4, 5, 6, 7], 'period view orders weekdays Monday through Sunday');
     assert.equal(await nativePage.locator('.schedule-period-row').count(), 5, 'period view renders all five paired class sections');
-    await nativePage.locator('.schedule-period-event').filter({ hasText: '今日课程夹具' }).waitFor();
-    assert.equal(await nativePage.locator('.schedule-period-event').filter({ hasText: '今日课程夹具' }).evaluate(element => (element).style.gridRow), '1 / 2', 'early event maps to the first paired class periods');
+    const duplicateCourses = nativePage.locator('.schedule-period-event').filter({ hasText: '今日课程夹具' });
+    await duplicateCourses.first().waitFor();
+    assert.equal(await duplicateCourses.count(), 2, 'both same-time courses remain visible');
+    assert.equal(await duplicateCourses.first().evaluate(element => element.style.gridRow), '1 / 2', 'early event maps to the first paired class periods');
+    const duplicateBoxes = await duplicateCourses.evaluateAll(elements => elements.map(element => { const rect = element.getBoundingClientRect(), parent = element.parentElement.getBoundingClientRect(); return { left: rect.left, right: rect.right, parentLeft: parent.left, parentRight: parent.right }; }));
+    assert.ok(duplicateBoxes[0].right <= duplicateBoxes[1].left, 'same-period courses use separate non-overlapping lanes');
+    assert.ok(duplicateBoxes.every(box => box.left >= box.parentLeft && box.right <= box.parentRight), 'course lanes stay within their day column');
+    for (const width of [1280, 1024, 850, 700, 390]) {
+      await nativePage.setViewportSize({ width, height: 860 });
+      assert.ok(await nativePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `period grid stays within page at ${width}px`);
+      assert.ok(await duplicateCourses.evaluateAll(elements => elements.every(element => { const rect = element.getBoundingClientRect(), parent = element.parentElement.getBoundingClientRect(); return rect.width > 0 && rect.left >= parent.left && rect.right <= parent.right; })), `same-time courses fit their day at ${width}px`);
+    }
+    await nativePage.screenshot({ path: path.join(output, 'schedule-conflicts-390.png'), fullPage: true });
+    await nativePage.setViewportSize({ width: 1280, height: 860 });
     assert.equal(await nativePage.locator('.schedule-period-event').filter({ hasText: '跨双节课程夹具' }).evaluate(element => (element).style.gridRow), '2 / 3', '10:30–12:10 course spans paired periods three and four');
+    await nativePage.locator('.schedule-period-event[aria-label*="B202"]').click();
+    await nativePage.locator('.schedule-event-detail').filter({ hasText: '今日课程夹具' }).waitFor();
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').nth(1).textContent(), 'B202', 'period view opens the exact duplicate same-time course');
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').first().textContent(), '08:30—09:15', 'event detail shows period time');
     const markerExpected = await nativePage.evaluate(() => { const now = new Date(), minutes = now.getHours() * 60 + now.getMinutes(); return minutes >= 510 && minutes <= 1250; });
     assert.equal(await nativePage.locator('.schedule-now-line').count(), markerExpected ? 1 : 0, 'current-time marker is shown only within the academic day');
     await nativePage.getByRole('button', { name: '切换到按日浏览', exact: true }).click();
     await nativePage.locator('.calendar-day.selected').waitFor();
-    await nativePage.locator('.course-tile').filter({ hasText: '今日课程夹具' }).click();
+    await nativePage.locator('.course-tile').filter({ hasText: '今日课程夹具' }).nth(1).click();
     await nativePage.locator('.schedule-event-detail').filter({ hasText: '今日课程夹具' }).waitFor();
-    assert.equal(await nativePage.locator('.schedule-event-meta dd').first().textContent(), '08:00—09:00', 'day view opens the selected course detail');
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').nth(1).textContent(), 'B202', 'day view opens the exact duplicate same-time course');
+    const firstDayCourse = nativePage.getByRole('button', { name: /今日课程夹具.*A101/ });
+    await firstDayCourse.focus(); await firstDayCourse.press('Enter');
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').nth(1).textContent(), 'A101', 'Enter opens the focused exact course');
+    assert.equal(await firstDayCourse.evaluate(element => element === document.activeElement), true, 'course selection retains keyboard focus after rendering');
+    const secondDayCourse = nativePage.getByRole('button', { name: /今日课程夹具.*B202/ });
+    await secondDayCourse.focus(); await secondDayCourse.press('Space');
+    assert.equal(await nativePage.locator('.schedule-event-meta dd').nth(1).textContent(), 'B202', 'Space opens the focused exact course');
+    await nativePage.screenshot({ path: path.join(output, 'schedule-details-1280.png'), fullPage: true });
+    assert.equal(await nativePage.locator('button button').count(), 0, 'calendar does not nest interactive buttons');
     await nativePage.getByRole('button', { name: '在门户日程中添加（含提醒/重复）', exact: true }).click();
     await nativePage.locator('.notice').filter({ hasText: '已在服务窗口打开：门户日程（官方）' }).waitFor();
     assert.deepEqual(await nativePage.evaluate(() => window.__lastOpenedService), { name: '门户日程（官方）', url: 'https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu' });
@@ -309,7 +343,7 @@ const { chromium } = require('playwright');
     await nativePage.locator('[data-action="go:home"]').first().click();
     await nativePage.waitForFunction(before => window.__portalWeekCalls === before + 1, weekCallsBeforeHome);
     assert.equal(await nativePage.evaluate(() => window.__portalWeekStarts.at(-1)), todayStart, 'home requests the real current week after browsing a future schedule week');
-    await nativePage.locator('.timeline-panel').getByText('今日课程夹具', { exact: true }).waitFor();
+    await nativePage.locator('.timeline-panel').getByText('今日课程夹具', { exact: true }).first().waitFor();
     assert.equal(await nativePage.locator('.timeline-panel').getByText('课表 2027-02-07', { exact: true }).count(), 0, 'future selected-week entries are never labelled as today');
     await nativePage.locator('[data-action="go:schedule"]').first().click();
     await nativePage.locator('.calendar-day.selected[data-date="2027-02-08"]').waitFor();
@@ -475,7 +509,7 @@ const { chromium } = require('playwright');
       passed: true,
       services: expectedDirectoryCount,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'learning and card shortcuts remain reachable with a retained search query', 'exact same-time course details in both schedule views', 'same-period courses stay within separate day lanes', 'Enter and Space activate day courses and retain focus', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));
