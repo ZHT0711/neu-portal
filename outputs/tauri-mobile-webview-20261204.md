@@ -35,7 +35,9 @@ Linux/macOS Android环境可运行`ANDROID_HOME=... NEU_ANDROID_SERIAL=emulator-
 
 iOS实际链接器报`Undefined symbols for architecture arm64: _init_plugin_session_cookies`。旧Swift文件只位于生成工程目录，并未作为静态包链接入Rust库；Windows上的语法解析没有发现此缺口。现将桥接源码移入`src-tauri/ios/Sources/`，通过Swift Package与Tauri构建辅助函数编译链接；Tauri Swift API从Cargo依赖路径取得，生成依赖链接受gitignore保护。构建辅助依赖使用与当前Tauri一致的`build-2`特性，未引入旧HTML解析依赖。系统强调色改从主线程的实际UIView获取，以支持声明的iOS 13基线。
 
-本次Windows严格release回归45项通过；iOS Swift包完整编译/链接仍须由后续macOS CI验证，此处不预先判定成功。
+本次Windows严格release回归45项通过；提交`5af371a69397e1ec66d8a60267046b8a4f51d38a`的[CI 47255313943](https://github.com/ZHT0711/neu-portal/actions/runs/47255313943)已完成，Windows、Android、账号证明和iOS simulator完整编译/链接均成功，Xcode日志包含`BUILD SUCCEEDED`。该结果尚未涵盖iOS实际启动，新增fresh simulator安装/启动/进程存活及截图门禁将另行执行。
+
+继续审计发现原`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与认证域不降级的记录冲突；已先运行新增回归并观察失败，再修复Rust/Android/iOS三端服务导航规则。Rust严格release测试46项全部通过，包含三个认证域的大小写/末尾点变体、正常教务HTTP与精确网关端口。Android入口运行回归和iOS启动门禁尚待下一次CI，不预先判定通过。
 
 ## 范围限制
 

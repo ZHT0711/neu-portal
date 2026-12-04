@@ -123,6 +123,18 @@ jobs:
       - name: Compile Rust and Swift for iOS simulator
         working-directory: prototypes/tauri
         run: npm run tauri -- ios build --ci --debug --target "$NEU_IOS_TARGET"
+      - name: Install and launch in a fresh simulator
+        working-directory: prototypes/tauri
+        run: bash tools/run-ios-smoke.sh
+      - name: Upload iOS startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-startup-evidence
+          path: |
+            prototypes/tauri/outputs/ios-*.json
+            prototypes/tauri/outputs/ios-*.log
+            prototypes/tauri/outputs/ios-startup.png
 
   windows:
     runs-on: windows-latest

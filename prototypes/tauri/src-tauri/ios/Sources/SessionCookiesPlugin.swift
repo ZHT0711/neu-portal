@@ -457,14 +457,16 @@ private final class SessionLoginController: UIViewController {
   }
 
   private static func isAllowedServiceURL(_ url: URL) -> Bool {
-    guard url.user == nil, url.password == nil, let host = url.host?.lowercased() else { return false }
+    guard let host = url.host?.lowercased(), url.user == nil, url.password == nil else { return false }
+    if ["pass.neu.edu.cn", "personal.neu.edu.cn", "webvpn.neu.edu.cn"].contains(host), url.scheme != "https" { return false }
     let standardPort = (url.scheme == "https" && (url.port == nil || url.port == 443)) || (url.scheme == "http" && (url.port == nil || url.port == 80))
     let neu = host == "neu.edu.cn" || host.hasSuffix(".neu.edu.cn")
     let roots = ["icourse163.org", "chaoxing.com", "moe.gov.cn", "most.gov.cn", "nsfc.gov.cn", "scholar.edu.cn"]
     let approved = roots.contains { host == $0 || host.hasSuffix("." + $0) }
     let legacyPorts: [String: Int] = ["210.30.206.130": -1, "219.216.96.91": -1, "210.30.202.96": 8080, "219.216.96.64": -1, "210.30.202.99": -1, "210.30.206.223": 8088, "219.216.96.4": -1, "210.30.200.57": -1]
     let legacy = url.scheme == "http" && legacyPorts[host] == (url.port ?? -1)
-    return standardPort && (neu || approved) || legacy
+    let gateway = host == "ipgw.neu.edu.cn" && url.scheme == "http" && url.port == 8800
+    return standardPort && (neu || approved) || gateway || legacy
   }
 
   private static func isTrustedPortalURL(_ url: URL) -> Bool {

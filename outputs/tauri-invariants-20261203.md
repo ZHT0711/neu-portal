@@ -30,7 +30,7 @@
 |---|---|---|---|
 | I-11 | 公开门户 API 不应被错误地包进 WebVPN | `transport::request` 依据 URL/线路分流，公开 portal host 直接请求；`prepare_internal` 只处理内网目标；Rust routing tests 覆盖 | 检查通过（夹具） |
 | I-12 | WebVPN 目标必须匹配固定加密前缀和目标系统，不能由调用方注入任意网关地址 | `browser_data::arguments` 对 grades/card/CG 检查固定 ciphertext 和 marker；Rust 测试用 evil URL 拒绝 | 检查通过 |
-| I-13 | HTTP 只允许历史明确列出的校园服务，HTTPS 认证域不能降级 | `authorized`、`is_allowed_service_url`、原生桥 allowlist；CAS 和 portal 使用 HTTPS；Rust allowlist tests 覆盖 | 检查通过（allowlist范围） |
+| I-13 | HTTP兼容服务不能使HTTPS认证域降级 | 新回归实际反例：旧`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与此前审计结论冲突。现Rust/Android/iOS服务入口和原生导航策略拒绝pass/personal/webvpn的HTTP；Rust覆盖大小写和末尾点，保留教务HTTP及精确ipgw:8800。严格release 46项通过；新增Android IPC反例回归待云端执行 | 反例已找到并修复；原生新构建待验证 |
 | I-14 | URL 不得带 userinfo、任意端口或攻击者相似域名 | Rust、Android、iOS 三处解析后检查 host/user/password/port；测试覆盖 `neu.edu.cn.attacker.invalid` | 检查通过 |
 | I-15 | 公开 API 响应的部分失败不应抹除之前成功字段 | `portal::dashboard` 独立读取，`merge_dashboard_cache` 逐字段保留旧值并输出 `staleFields`；Rust partial-dashboard test 覆盖 | 检查通过 |
 | I-16 | 缓存数据必须明确可能是旧数据 | Rust 返回 `staleFields`；UI 对 profile/news/todos/dataCards/apps/hotSearches 显示旧数据提示，课表请求失败且有缓存时保留课程并标注旧课表；新增 UI fixture 覆盖全字段 | 检查通过（模拟部分失败） |
@@ -52,6 +52,8 @@
 | I-39 | 替换/关闭原生服务页后，旧页面不能继续产生可接受报告，并应释放WebView资源 | Android显式销毁旧WebView、清理引用；原生回调检查对象身份；Rust每label取消/页面token检查。Android smoke在同URL替换时拒绝旧延迟报告，CDP确认旧目标关闭；系统Back先处理文档历史，再隐藏保留末页以便同步 | Android运行夹具检查；不等于所有平台生命周期形式化证明 |
 
 | I-40 | Android Rust HTTPS请求不能依赖未初始化的Java证书校验器，也不能绕过系统证书验证 | 运行反例：reqwest 0.13的默认rustls校验器缺少JVM初始化，`portal_hot_search`使tokio worker panic且IPC不返回。现native插件`load`先调用JNI初始化，Gradle从Cargo.lock选择配套Java组件，发行缩减保留JNI类。严格Android debug构建通过；同一APK公开门户HTTPS请求约1.66秒返回数组，native fixture smoke再次通过 | 反例已找到并修复；Android 36运行证据；发行安装运行仍待验证 |
+
+| I-41 | iOS会话桥的C入口必须进入最终Rust/Xcode链接产物 | macOS CI实际反例：旧桥文件只在gen/apple目录，链接报`_init_plugin_session_cookies`缺失。移入独立Swift静态包，通过Cargo依赖的Tauri Swift API构建链接；提交5af371a的CI 47255313943中iOS `BUILD SUCCEEDED` | 反例已修复；iOS simulator完整构建通过；运行另验 |
 
 ## 4. 领域模型与 UI 状态
 

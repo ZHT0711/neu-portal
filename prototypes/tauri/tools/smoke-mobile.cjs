@@ -21,6 +21,14 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
   await main.waitForFunction(() => !!window.__TAURI_INTERNALS__);
   const initial = await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('load_local_state'));
   assert.equal(initial.hasSession, false, 'isolated emulator has no real school session');
+  for (const host of ['pass.neu.edu.cn', 'personal.neu.edu.cn', 'webvpn.neu.edu.cn']) {
+    for (const authority of [host, host.toUpperCase(), `${host}.`]) {
+      const denied = await main.evaluate(url => window.__TAURI_INTERNALS__.invoke('open_service', {
+        name: '认证协议反例', url,
+      }).then(() => false, () => true), `http://${authority}/`);
+      assert.ok(denied, `identity origin must require HTTPS: ${authority}`);
+    }
+  }
   let blocked = 0, calendarSeen = 0, releaseCalendar, holdCalendar = false;
   const requests = [];
   for (const context of browser.contexts()) {
@@ -142,7 +150,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
     browser: browser.version(), interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP'],
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));

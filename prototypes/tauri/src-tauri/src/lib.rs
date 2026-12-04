@@ -441,6 +441,13 @@ fn is_allowed_service_url(raw: &str) -> bool {
     else {
         return false;
     };
+    if matches!(
+        host.as_str(),
+        "pass.neu.edu.cn" | "personal.neu.edu.cn" | "webvpn.neu.edu.cn"
+    ) && url.scheme() != "https"
+    {
+        return false;
+    }
     let standard_port = match url.scheme() {
         "https" => url.port().is_none_or(|port| port == 443),
         "http" => url.port().is_none_or(|port| port == 80),
@@ -1790,6 +1797,30 @@ mod tests {
             service_toolbar_action(&Url::parse("neu-portal-action://other").unwrap()),
             None
         );
+    }
+
+    #[test]
+    fn service_browser_keeps_identity_origins_on_https() {
+        for host in [
+            "pass.neu.edu.cn",
+            "personal.neu.edu.cn",
+            "webvpn.neu.edu.cn",
+        ] {
+            assert!(is_allowed_service_url(&format!("https://{host}/")));
+            for authority in [
+                host.to_owned(),
+                host.to_ascii_uppercase(),
+                format!("{host}."),
+            ] {
+                assert!(
+                    !is_allowed_service_url(&format!("http://{authority}/")),
+                    "identity origin must require HTTPS: {authority}"
+                );
+            }
+        }
+        assert!(is_allowed_service_url("http://ipgw.neu.edu.cn:8800/"));
+        assert!(is_allowed_service_url("http://jwxt.neu.edu.cn/"));
+        assert!(!is_allowed_service_url("http://ipgw.neu.edu.cn:8801/"));
     }
 
     #[test]
