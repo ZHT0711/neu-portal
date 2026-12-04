@@ -1,5 +1,6 @@
 package cn.neu.portal.desktop
 
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -94,9 +95,11 @@ class BrowserRecoveryTest {
                 } catch (error: Exception) { if (!server.isClosed) serverFailure.compareAndSet(null, error) }
             }
         }
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        ActivityScenario.launch(MainActivity::class.java)
+        Log.i("NEU_BROWSER_RECOVERY", "activity started")
         try {
             awaitUi("main application renders before invoking its real service command") { mainView()?.progress == 100 }
+            Log.i("NEU_BROWSER_RECOVERY", "main ready")
             val configured = CountDownLatch(1)
             onMain {
                 ProxyController.getInstance().setProxyOverride(
@@ -104,12 +107,14 @@ class BrowserRecoveryTest {
                     { it.run() }, { configured.countDown() })
             }
             assertTrue("proxy installed", configured.await(10, TimeUnit.SECONDS))
+            Log.i("NEU_BROWSER_RECOVERY", "proxy ready")
             onMain {
                 mainView()!!.evaluateJavascript("window.__TAURI_INTERNALS__.invoke('open_service', {name:'HTTP recovery fixture',url:'http://jwxt.neu.edu.cn/native-http-error'})", null)
             }
             awaitUi("real HTTP 503 is visible in the production native error label") {
                 views().filterIsInstance<TextView>().any { it.visibility == View.VISIBLE && it.text.startsWith("网页返回 HTTP 503") }
             }
+            Log.i("NEU_BROWSER_RECOVERY", "HTTP 503 visible")
             assertEquals("first document really reached the local proxy", 1, mainRequests.get())
             onMain { views().filterIsInstance<Button>().single { it.contentDescription == "重新加载" }.performClick() }
             awaitUi("native reload requests a fresh document and completes its failing subframe") {
@@ -123,16 +128,24 @@ class BrowserRecoveryTest {
                 })
             }
             assertNull("loopback fixture has no transport error", serverFailure.get())
+            Log.i("NEU_BROWSER_RECOVERY", "recovered; subframe isolated")
+        } catch (error: Throwable) {
+            Log.e("NEU_BROWSER_RECOVERY", "failed; main=${mainRequests.get()} child=${childRequests.get()} server=${serverFailure.get()}", error)
+            throw error
         } finally {
             try {
                 onMain { mainView()?.evaluateJavascript("window.__TAURI_INTERNALS__.invoke('close_service_window', {label:'service-native'})", null) }
+                awaitUi("service window is released before clearing the proxy") { views().filterIsInstance<Button>().none { it.contentDescription == "重新加载" } }
                 val cleared = CountDownLatch(1)
                 onMain { ProxyController.getInstance().clearProxyOverride({ it.run() }, { cleared.countDown() }) }
                 assertTrue("proxy removed", cleared.await(10, TimeUnit.SECONDS))
             } finally {
-                scenario.close()
+                // Closing Tauri's last Activity can terminate the whole process,
+                // including the instrumentation runner before it reports results.
+                // Instrumentation owns the Activity lifetime; release only our fixtures.
                 server.close()
                 worker.join(1000)
+                Log.i("NEU_BROWSER_RECOVERY", "fixture cleanup complete")
             }
         }
     }

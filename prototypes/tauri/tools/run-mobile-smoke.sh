@@ -5,6 +5,12 @@ export NEU_ANDROID_SERIAL="${NEU_ANDROID_SERIAL:-emulator-5554}"
 export NEU_ADB="${NEU_ADB:-${ANDROID_HOME:?ANDROID_HOME must be set}/platform-tools/adb}"
 [[ "$NEU_ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]]
 mkdir -p outputs
+# Preserve native crash evidence even when instrumentation dies before assertions.
+capture_native_logs() {
+  "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -b crash > outputs/mobile-crash.log 2>&1 || true
+  "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -v threadtime -s NEU_BROWSER_RECOVERY:I AndroidRuntime:E libc:F DEBUG:F > outputs/mobile-browser-trace.log 2>&1 || true
+}
+trap capture_native_logs EXIT
 apk=src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 sha256sum "$apk" > outputs/mobile-apk.sha256
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" install --no-streaming -r "$apk"

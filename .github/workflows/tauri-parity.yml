@@ -67,6 +67,7 @@ jobs:
           toolchain: stable
           target: x86_64-linux-android
           cache: true
+          cache-workspaces: prototypes/tauri/src-tauri -> target
       - name: Install Android toolchain
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
@@ -106,6 +107,8 @@ jobs:
             prototypes/tauri/outputs/mobile-network-smoke.*
             prototypes/tauri/outputs/mobile-network-policy.log
             prototypes/tauri/outputs/mobile-browser-recovery.log
+            prototypes/tauri/outputs/mobile-crash.log
+            prototypes/tauri/outputs/mobile-browser-trace.log
             prototypes/tauri/outputs/mobile-native-controls.xml
             prototypes/tauri/outputs/mobile-apk.sha256
             prototypes/tauri/outputs/mobile-webview-version.json
@@ -124,6 +127,7 @@ jobs:
         with:
           toolchain: stable
           cache: true
+          cache-workspaces: prototypes/tauri/src-tauri -> target
       - name: Prepare simulator target
         run: |
           if [[ "$(uname -m)" == arm64 ]]; then
@@ -222,6 +226,7 @@ jobs:
           toolchain: stable
           target: x86_64-pc-windows-msvc
           cache: true
+          cache-workspaces: prototypes/tauri/src-tauri -> target
 
       - name: Rust release regressions
         working-directory: prototypes/tauri/src-tauri
