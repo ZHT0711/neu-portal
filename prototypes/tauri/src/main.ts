@@ -72,6 +72,7 @@ const state: {
 function resource<T>(): Resource<T> { return { status: 'idle', data: null, error: '' }; }
 let accountScope = '';
 let scheduleView: 'days' | 'periods' = 'days';
+const pageScrollPositions: Partial<Record<Page, number>> = {};
 let accountEpoch = 0;
 let sessionRequestEpoch = 0;
 const systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -154,7 +155,9 @@ function dashboardFieldIsStale(field: string): boolean {
   return Array.isArray(stale) && stale.includes(field);
 }
 function go(page: Page): void {
-  state.page = page; state.mobileMore = false; render();
+  const previous = state.page;
+  pageScrollPositions[previous] = window.scrollY;
+  state.page = page; state.mobileMore = false; render(previous === page ? 0 : pageScrollPositions[page] ?? 0);
   if (state.mode !== 'live' || !liveReady()) return;
   if (page === 'home') { void refreshDashboard(); void loadWeek(); }
   else if (page === 'schedule') void loadWeek();
@@ -659,8 +662,8 @@ function renderLearning(): HTMLElement {
     if (state.cg.status === 'error') summary.append(el('div', 'inline-error', `CG 数据未更新：${state.cg.error}`));
     const report = state.cg.data;
     if (state.cg.status === 'loading') summary.append(loadingState('正在读取 CG 作业与题目…'));
-    else if (!report?.assignments.length) summary.append(emptyState('尚无已读取的 CG 作业', '打开 CG 平台完成官方登录后，再主动同步。'));
-    else {
+    if (!report?.assignments.length && state.cg.status !== 'loading') summary.append(emptyState('尚无已读取的 CG 作业', '打开 CG 平台完成官方登录后，再主动同步。'));
+    if (report?.assignments.length) {
       if (report.warnings.length) for (const warning of report.warnings) summary.append(el('p', 'inline-error', warning));
       const list = el('div', 'assignment-list');
       for (const assignment of report.assignments) {
@@ -676,13 +679,14 @@ function renderLearning(): HTMLElement {
   const report = reportState.data;
   if (reportState.status === 'error') summary.append(el('div', 'inline-error', `学习数据未更新：${reportState.error}`));
   if (reportState.status === 'loading') summary.append(loadingState('正在整理已连接平台的数据…'));
-  else if (!report) summary.append(emptyState('尚无已读取的任务', '选择上方平台并主动同步。'));
-  else {
-      const rows = report.assignments;
+  if (!report && reportState.status !== 'loading') summary.append(emptyState('尚无已读取的任务', '选择上方平台并主动同步。'));
+  if (report) {
+      const grouped = new Map<string, typeof report.assignments>();
+      for (const task of report.assignments) { const tasks = grouped.get(task.courseKey) ?? []; tasks.push(task); grouped.set(task.courseKey, tasks); }
       if (report.warnings.length) for (const warning of report.warnings) summary.append(el('p', 'inline-error', warning));
       const list = el('div', 'assignment-list');
       for (const course of report.courses) {
-        const courseRows = rows.filter(row => row.courseKey === learningCourseKey(course)); const progress = course.progress ?? learningCourseSummary(course, report.assignments); const stale = !report.refreshedCourseKeys.includes(learningCourseKey(course));
+        const courseRows = grouped.get(learningCourseKey(course)) ?? []; const progress = course.progress ?? learningCourseSummary(course, courseRows); const stale = !report.refreshedCourseKeys.includes(learningCourseKey(course));
         const card = el('article', 'course-task-group'); card.dataset.learningGroup = 'true'; card.dataset.learningProgress = String(!!course.progress || !!course.deadline || !!course.progressWarning); card.dataset.learningSearch = course.title.toLocaleLowerCase(); const head = el('div', 'course-task-heading'); head.append(el('strong', '', course.title), el('small', '', `${progress.completed}/${progress.total} 项完成${course.deadline ? ` · 课程截止 ${course.deadline.slice(0, 10)}` : ''}${stale ? ' · 本次未重新读取' : ''}`)); if (course.url) head.append(button('打开课程', `learning-course:${course.url}`, 'text-link')); card.append(head); if (course.progressWarning) card.append(el('p', 'inline-error', course.progressWarning));
         for (const task of courseRows) { const row = el('div', 'assignment-row'); row.dataset.learningTask = 'true'; row.dataset.learningStatus = task.completed ? 'completed' : assignmentOverdueLabel(task) === '已过期' ? 'overdue' : 'pending'; row.dataset.learningSearch = `${course.title} ${task.title}`.toLocaleLowerCase(); row.hidden = !learningTaskMatches(row.dataset.learningStatus, row.dataset.learningSearch); row.append(el('span', `assignment-state ${task.completed ? 'done' : ''}`, task.completed ? '已完成' : assignmentOverdueLabel(task)), el('strong', '', task.title), el('small', '', [task.kind, task.deadlineText || task.statusText, task.scoreText ? `得分 ${task.scoreText}` : ''].filter(Boolean).join(' · '))); if (task.url) row.append(button('打开', `learning-problem:${task.url}`, 'text-link')); card.append(row); }
         list.append(card);
@@ -693,7 +697,7 @@ function renderLearning(): HTMLElement {
   page.append(summary); return page;
 }
 function learningTaskMatches(status: string | undefined, search: string | undefined): boolean {
-  return (state.learningFilter === 'all' || state.learningFilter === status) && learningQueryMatches(search);
+  return (state.learningFilter === 'all' || state.learningFilter === status || (state.learningFilter === 'pending' && status === 'overdue')) && learningQueryMatches(search);
 }
 function learningQueryMatches(search: string | undefined): boolean {
   const query = state.learningQuery.trim().toLocaleLowerCase();
@@ -839,7 +843,7 @@ function renderSettings(): HTMLElement {
   const opts = el('div', 'privacy-options'); for (const [source, label] of [['cg', 'CG'], ['mooc', 'MOOC'], ['chaoxing', '学习通'], ['ecard', '校园卡']] as const) { const badge = el('span', 'privacy-chip', label); badge.dataset.source = source; opts.append(badge); } privacy.append(opts, button('查看固定采集范围', 'collection-info', 'text-link')); page.append(privacy);
   if (state.local?.syncError) page.append(el('div', 'notice error', `会话资料同步提示：${state.local.syncError}`)); return page;
 }
-function render(): void {
+function render(scrollTop = window.scrollY): void {
   document.documentElement.dataset.theme = effectiveTheme(); document.documentElement.dataset.themeMode = state.theme;
   document.documentElement.dataset.mode = state.mode; document.documentElement.dataset.accent = state.accent;
   document.documentElement.dataset.reducedMotion = String(state.reducedMotion); document.documentElement.dataset.textScale = state.largeText ? 'large' : 'normal';
@@ -848,7 +852,7 @@ function render(): void {
   const shell = el('div', 'app-shell'); shell.append(renderNav()); const column = el('div', 'main-column'); column.append(renderHeader());
   const main = el('main', 'main-content'); main.id = 'main-content'; main.tabIndex = -1; const banner = renderNotice(); if (banner) main.append(banner);
   const pages: Record<Page, () => HTMLElement> = { home: renderHome, schedule: renderSchedule, services: renderServices, learning: renderLearning, grades: renderGrades, card: renderCardPage, settings: renderSettings, more: renderMore };
-  main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '本机优先 · 明示数据来源')); column.append(main, footer); shell.append(column, renderMobileNav()); app.replaceChildren(shell); refreshLearningResults(); refreshVisibleServiceResults();
+  main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '本机优先 · 明示数据来源')); column.append(main, footer); shell.append(column, renderMobileNav()); app.replaceChildren(shell); window.scrollTo({ top: scrollTop, behavior: 'instant' }); refreshLearningResults(); refreshVisibleServiceResults();
 }
 async function refreshDashboard(): Promise<void> {
   if (!desktop || !liveReady()) { if (!desktop) notice('请在桌面应用连接学校账户后刷新门户数据。'); return; }
@@ -1211,7 +1215,7 @@ app.addEventListener('click', async event => {
   if (action.startsWith('hot-search:')) { state.query = action.slice(11); syncSearchInputs(); refreshVisibleServiceResults(); return; }
   if (action === 'smart-search') { await openService('学校智慧搜索', smartSearchUrl(state.query)); return; }
   if (action.startsWith('service:')) { await openService(nav.dataset.name ?? action.slice(8), nav.dataset.url ?? ''); return; }
-  if (action.startsWith('learning-platform:')) { const platform = action.slice(18) as LearningPlatform; if (['cg', 'mooc', 'chaoxing'].includes(platform)) { state.learningPlatform = platform; state.learningQuery = ''; state.learningFilter = 'pending'; render(); } return; }
+  if (action.startsWith('learning-platform:')) { const platform = action.slice(18) as LearningPlatform; if (['cg', 'mooc', 'chaoxing'].includes(platform)) { state.learningPlatform = platform; render(); } return; }
   if (action.startsWith('learning-filter:')) { const filter = action.slice(16) as typeof state.learningFilter; if (['all', 'pending', 'completed', 'overdue'].includes(filter)) { state.learningFilter = filter; render(); } return; }
   if (action.startsWith('learning-course:')) { await openService('课程', action.slice(16)); return; }
   if (action.startsWith('learning-problem:')) { await openService('学习任务', action.slice(17)); return; }

@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "249eb8e550d4d396d7d36c01e4a2fb21609d8b72",
+  "headAtMeasurement": "342b22cd96614cb387ea9166caf9cf75000c1fc9",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -533,9 +533,9 @@
   "current": {
     "ref": "working-tree",
     "repository": {
-      "files": 137,
-      "rawLines": 35474,
-      "bytes": 1503915
+      "files": 138,
+      "rawLines": 35675,
+      "bytes": 1517736
     },
     "flutterLib": {
       "files": 35,
@@ -543,9 +543,9 @@
       "bytes": 526367
     },
     "tauriClientWithNativeAndTools": {
-      "files": 54,
-      "rawLines": 13946,
-      "bytes": 705444
+      "files": 55,
+      "rawLines": 14147,
+      "bytes": 719265
     },
     "files": [
       {
@@ -904,15 +904,21 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/build.gradle.kts",
-        "lines": 22,
-        "bytes": 464,
-        "sha256": "bcef99c76eee740b0097bf9d9b7d0b1772be965afda001c64b585bea86e7f22c"
+        "lines": 24,
+        "bytes": 642,
+        "sha256": "bb003dc57bb56342ba85c20c1d96ad66b1606840fab34705867eb5f748b2b808"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/build.gradle.kts",
-        "lines": 22,
-        "bytes": 309,
-        "sha256": "552c65faa4339c28438aa7a7109181ecd9f4bb9bd269974f4e489dd472fec7d2"
+        "lines": 23,
+        "bytes": 396,
+        "sha256": "a79a29a01bf9887cafdc85e0877c5339958e856ad8e73397dad5c0b03aa1d508"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/settings.gradle.kts",
+        "lines": 8,
+        "bytes": 253,
+        "sha256": "3c5e7ed1847596858565a997c8c3abb22f3cb8b014c6ae3ecedeb0f93c3fd76e"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/src/main/java/cn/neu/portal/desktop/kotlin/BuildTask.kt",
@@ -982,9 +988,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/lib.rs",
-        "lines": 2210,
-        "bytes": 83798,
-        "sha256": "dbccba2e5d6fd6bd851adf661ca15e2b6e9920b9d27a9fc681273ea67cfddc20"
+        "lines": 2229,
+        "bytes": 84685,
+        "sha256": "0c39c56baef89d5788d6fb32bcb338e7b630dbba64d1e8dc276411cf61d9871d"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/main.rs",
@@ -1000,9 +1006,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/portal.rs",
-        "lines": 1074,
-        "bytes": 39185,
-        "sha256": "dae6aa008560912cd4e4395a9c480b2bf091c98b6dbe029833299a5516d7cfaf"
+        "lines": 1140,
+        "bytes": 41744,
+        "sha256": "3b2fdacc587f5de6e40d623d797f6cb62057833ce79244a1aba44c53fedb019e"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/transport.rs",
@@ -1078,15 +1084,15 @@
       },
       {
         "path": "prototypes/tauri/src/main.ts",
-        "lines": 1267,
-        "bytes": 114922,
-        "sha256": "3bfc15de59f5088bd2eeb2c96b1903d1637523aa1ae1438684511adc28c44f50"
+        "lines": 1293,
+        "bytes": 117404,
+        "sha256": "10935a04d1a20b17992d05b50e1e79cbc23520fd66f38b99aea740396d56ef0f"
       },
       {
         "path": "prototypes/tauri/src/style.css",
-        "lines": 460,
-        "bytes": 40843,
-        "sha256": "84d5997030e261f823b1e27c3b229aa59152b79b79d69fbbf7861eabced01cd5"
+        "lines": 461,
+        "bytes": 40856,
+        "sha256": "4f743357024d63ca52b6ba42d635d4a6d213168ee92d83c6cd30c6360ebd5655"
       },
       {
         "path": "prototypes/tauri/tools/check-startup-image.py",
@@ -1156,9 +1162,9 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-ui.cjs",
-        "lines": 519,
-        "bytes": 44810,
-        "sha256": "19f7d162d7b26fbcbafcff709d1dd3ee73ccf51145124911ac91eb6ec71e38b7"
+        "lines": 597,
+        "bytes": 52172,
+        "sha256": "caea84bda847717c3b5b8484994f15608ee446951bd752fa3eebbd129ff13aaf"
       },
       {
         "path": "prototypes/tauri/tools/test-domain.mjs",
@@ -1372,6 +1378,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7653147549141577,
+  "repositoryReductionFraction": -0.7753172430952973,
   "halfRepositoryAchieved": false
 }
