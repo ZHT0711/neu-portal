@@ -260,8 +260,26 @@ const { chromium } = require('playwright');
           if (window.__delayNextWeek) { window.__delayNextWeek = false; window.__weekPending = true; return new Promise(resolve => { window.__resolveWeek = () => resolve(rows); }); }
           return rows;
         }
+        if (command === 'portal_grades') {
+          if (window.__failGrades) throw new Error('成绩网络夹具失败');
+          const report = { semesters: [
+            { name: '本学期', termCode: 'current', current: true, courses: [{ name: '数学夹具', credit: 3, category: '必修', score: 0, scoreRaw: '' }] },
+            ...(!window.__partialGrades ? [{ name: '旧学期', termCode: 'old', current: false, courses: [{ name: '历史成绩夹具', credit: 2, category: '选修', score: null, scoreRaw: '优秀' }] }] : []),
+          ], failedTerms: window.__partialGrades ? ['old'] : [] };
+          if (window.__delayGrades) { window.__delayGrades = false; window.__gradesPending = true; return new Promise(resolve => { window.__resolveGrades = () => resolve({ ...report, semesters: [{ ...report.semesters[0], courses: [{ name: '迟到成绩夹具', credit: 1, category: '', score: 60 }] }] }); }); }
+          return report;
+        }
         if (command === 'open_service') { window.__lastOpenedService = args; return `${args.name}-window`; }
         if (command === 'collect_browser_data') {
+          if (args.target === 'grades') return { semesters: [
+            { code: 'current', name: '本学期', current: true, response: { success: true, data: [{ courseName: '网页成绩夹具', credit: 3, courseType: '必修', score: 95 }] } },
+            { code: 'old', response: { code: 401 } },
+          ] };
+          if (args.target === 'card') {
+            if (window.__failCard) throw new Error('卡务网络夹具失败');
+            window.__cardCalls = (window.__cardCalls || 0) + 1;
+            return { balance: { balance: 123.45, subsidy: 0, status: '正常' }, month: args.args.month, bills: window.__emptyCard ? [] : [{ timeText: '2026-12-01 12:30', subject: '食堂夹具', amount: -10.5, fee: 0.2, balanceAfter: 123.45, station: '食堂一号终端夹具' }], truncated: !window.__emptyCard, warnings: ['余额更新成功，流水已达页数上限夹具'] };
+          }
           if (window.__delayNextCollect) { window.__delayNextCollect = false; window.__collectPending = true; return new Promise(resolve => { window.__resolveCollect = () => resolve(staleMooc); }); }
           return args.target === 'mooc' ? mooc : args.target === 'chaoxing' ? chaoxing : cg;
         }
@@ -347,6 +365,56 @@ const { chromium } = require('playwright');
     assert.equal(await nativePage.locator('.timeline-panel').getByText('课表 2027-02-07', { exact: true }).count(), 0, 'future selected-week entries are never labelled as today');
     await nativePage.locator('[data-action="go:schedule"]').first().click();
     await nativePage.locator('.calendar-day.selected[data-date="2027-02-08"]').waitFor();
+    await nativePage.locator('[data-action="go:grades"]').first().click();
+    await nativePage.getByText('历史成绩夹具', { exact: true }).waitFor();
+    assert.equal(await nativePage.getByText('优秀', { exact: true }).count(), 1);
+    assert.equal(await nativePage.locator('.grade-row .score').first().textContent(), '0', 'numeric zero remains a real score');
+    await nativePage.evaluate(() => { window.__partialGrades = true; });
+    await nativePage.locator('[data-action="load-grades"]').click();
+    await nativePage.getByText('以下学期本次未读取，已有成绩保留：旧学期', { exact: true }).waitFor();
+    await nativePage.getByText('历史成绩夹具', { exact: true }).waitFor();
+    await nativePage.evaluate(() => { window.__failGrades = true; });
+    await nativePage.locator('[data-action="load-grades"]').click();
+    await nativePage.getByText('成绩读取失败：成绩网络夹具失败', { exact: true }).waitFor();
+    await nativePage.getByText('历史成绩夹具', { exact: true }).waitFor();
+    await nativePage.locator('[data-action="grades-open"]').click();
+    assert.deepEqual(await nativePage.evaluate(() => window.__lastOpenedService), { name: '教务成绩', url: 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/' });
+    await nativePage.evaluate(() => { window.__failGrades = false; window.__delayGrades = true; });
+    await nativePage.locator('[data-action="load-grades"]').click();
+    await nativePage.waitForFunction(() => window.__gradesPending);
+    await nativePage.locator('[data-action="grades-browser-sync"]').click();
+    await nativePage.getByText('网页成绩夹具', { exact: true }).waitFor();
+    await nativePage.evaluate(() => window.__resolveGrades());
+    await nativePage.waitForTimeout(40);
+    assert.equal(await nativePage.getByText('迟到成绩夹具', { exact: true }).count(), 0, 'browser sync supersedes earlier HTTP results');
+    await nativePage.getByText('历史成绩夹具', { exact: true }).waitFor();
+    await nativePage.locator('[data-action="go:card"]').first().click();
+    await nativePage.getByRole('button', { name: '下个月', exact: true }).waitFor();
+    assert.ok(await nativePage.getByRole('button', { name: '下个月', exact: true }).isDisabled());
+    await nativePage.getByRole('button', { name: '上个月', exact: true }).click();
+    assert.equal(await nativePage.evaluate(() => window.__cardCalls || 0), 0, 'month selection does not silently collect');
+    await nativePage.locator('[data-action="card-sync"]').click();
+    await nativePage.getByText('食堂夹具', { exact: true }).waitFor();
+    await nativePage.getByText('补助余额 ¥ 0.00', { exact: true }).waitFor();
+    assert.match(await nativePage.locator('.bills-panel').innerText(), /手续费 ¥0.20/);
+    assert.match(await nativePage.locator('.bills-panel').innerText(), /余额 ¥123.45/);
+    assert.match(await nativePage.locator('.bills-panel').innerText(), /食堂一号终端夹具/);
+    assert.match(await nativePage.locator('.bills-panel').innerText(), /前 10 页/);
+    assert.ok(await nativePage.getByText('余额更新成功，流水已达页数上限夹具', { exact: true }).count() >= 1);
+    await nativePage.evaluate(() => { window.__failCard = true; });
+    await nativePage.locator('[data-action="card-sync"]').click();
+    await nativePage.getByText('校园卡读取失败：卡务网络夹具失败', { exact: true }).waitFor();
+    await nativePage.getByText('食堂夹具', { exact: true }).waitFor();
+    await nativePage.getByRole('button', { name: '上个月', exact: true }).click();
+    await nativePage.getByText('尚无此月流水', { exact: true }).waitFor();
+    await nativePage.evaluate(() => { window.__failCard = false; window.__emptyCard = true; });
+    await nativePage.locator('[data-action="card-sync"]').click();
+    await nativePage.getByText('该月没有流水记录', { exact: true }).waitFor();
+    await nativePage.getByRole('button', { name: '下个月', exact: true }).click();
+    await nativePage.getByText('食堂夹具', { exact: true }).waitFor();
+    await nativePage.setViewportSize({ width: 390, height: 860 });
+    assert.ok(await nativePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'card transaction metadata fits a narrow viewport');
+    await nativePage.setViewportSize({ width: 1280, height: 860 });
     await nativePage.locator('[data-action="go:learning"]').first().click();
     await nativePage.locator('[data-action="learning-open:mooc"]').click();
     await nativePage.locator('[data-action="learning-sync:mooc"]').click();

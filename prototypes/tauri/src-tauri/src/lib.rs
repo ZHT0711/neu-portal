@@ -1639,7 +1639,9 @@ async fn portal_grades(window: WebviewWindow<Wry>, app: AppHandle) -> Result<Val
     if !state.cookies.iter().any(is_auth_cookie) {
         return Err("请先登录学校统一身份认证".into());
     }
-    let result = portal::grades(&mut state).await;
+    let result = portal::grades(&mut state)
+        .await
+        .map(|report| portal::merge_grade_cache(report, &state.data["gradeCache"]));
     if revision != SESSION_REVISION.load(Ordering::SeqCst) {
         return Err("成绩同步已取消".into());
     }
@@ -1661,7 +1663,24 @@ async fn collect_browser_data(
     args: serde_json::Value,
 ) -> Result<Value, String> {
     trusted_local_main(&window)?;
-    browser_data::collect(&app, &label, &target, args).await
+    let revision = SESSION_REVISION.load(Ordering::SeqCst);
+    let report = browser_data::collect(&app, &label, &target, args).await?;
+    if target == "grades" {
+        let normalized = portal::browser_grade_report(&report)?;
+        let _serial = SESSION_OPERATIONS.lock().await;
+        if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+            return Err("成绩同步已取消".into());
+        }
+        let mut state = read_state(&app)?;
+        if state.profile.is_some() {
+            let merged = portal::merge_grade_cache(normalized, &state.data["gradeCache"]);
+            let mut data = state.data.as_object().cloned().unwrap_or_default();
+            data.insert("gradeCache".into(), merged);
+            state.data = Value::Object(data);
+            write_current_state(&app, &state, revision)?;
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]

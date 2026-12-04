@@ -593,6 +593,47 @@ fn grade_report(
     Ok(json!({"semesters": semesters, "failedTerms": failed, "termErrors": errors}))
 }
 
+pub(crate) fn merge_grade_cache(mut report: Value, previous: &Value) -> Value {
+    let failed = report["failedTerms"].as_array().cloned().unwrap_or_default();
+    if let Some(semesters) = report["semesters"].as_array_mut() {
+        for old in previous["semesters"].as_array().into_iter().flatten() {
+            let code = &old["termCode"];
+            if code.is_string()
+                && failed.contains(code)
+                && !semesters.iter().any(|term| term["termCode"] == *code)
+            {
+                semesters.push(old.clone());
+            }
+        }
+    }
+    report
+}
+
+pub(crate) fn browser_grade_report(raw: &Value) -> Result<Value, String> {
+    let mut semesters = Vec::new();
+    let mut failed = Vec::new();
+    let mut errors = Map::new();
+    for term in raw["semesters"].as_array().into_iter().flatten() {
+        let code = text(&term["code"]);
+        if code.is_empty() {
+            continue;
+        }
+        match parse_semester(
+            &term["response"],
+            &code,
+            &text(&term["name"]),
+            term["current"] == true,
+        ) {
+            Ok(semester) => semesters.push(semester),
+            Err(error) => {
+                failed.push(code.clone());
+                errors.insert(code, Value::String(error));
+            }
+        }
+    }
+    grade_report(semesters, failed, errors)
+}
+
 async fn academic_get(
     state: &mut crate::StoredState,
     path: &str,
@@ -916,6 +957,31 @@ mod tests {
         assert_eq!(report["failedTerms"], json!(["failed"]));
         assert_eq!(report["termErrors"], json!({"failed":"认证失败"}));
         assert!(grade_report(vec![], vec!["failed".into()], Map::new()).is_err());
+    }
+
+    #[test]
+    fn grade_cache_retains_only_failed_terms_and_parses_browser_results() {
+        let old = json!({"semesters": [
+            {"termCode":"failed", "courses":[{"name":"旧成绩"}]},
+            {"termCode":"good", "courses":[{"name":"过期成绩"}]},
+            {"termCode":"removed", "courses":[]}
+        ]});
+        let raw = json!({"semesters": [
+            {"code":"good", "name":"新学期", "current":true,
+             "response":{"success":true,"data":[{"courseName":"数学","credit":3,"score":0}]}},
+            {"code":"failed", "response":{"code":401}}
+        ]});
+        let fresh = browser_grade_report(&raw).unwrap();
+        let merged = merge_grade_cache(fresh, &old);
+        let terms = merged["semesters"].as_array().unwrap();
+        assert_eq!(terms.len(), 2);
+        assert_eq!(terms[0]["courses"][0]["score"], 0.0);
+        assert_eq!(terms[1]["courses"][0]["name"], "旧成绩");
+        assert_eq!(merged["failedTerms"], json!(["failed"]));
+        assert!(browser_grade_report(&json!({"semesters":[
+            {"code":"failed", "response":{"code":401}}
+        ]})).is_err());
+        assert!(browser_grade_report(&json!({})).is_err());
     }
 
     #[test]

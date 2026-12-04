@@ -3,15 +3,15 @@ import './style.css';
 import catalog from './services.json';
 import { createDemoSnapshot, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, demoServices, demoHotSearches, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
 import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, periodStarts, periodEnds, periodOf, endPeriodOf, isHoliday, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
-import type { GradeSemester } from './domain/grades.ts';
+import { parseGradeReport, mergeGradeReport, type GradeSemester } from './domain/grades.ts';
 import type { LearningReport, LearningPlatform } from './domain/learning.ts';
 import { createServiceSearchIndex, searchIndexedServices, type ServiceSearchIndex } from './domain/index.ts';
-import { cardMonthRange, cardMonthTotals, mergeCardReport, shiftCardMonth, type CardState } from './domain/card.ts';
+import { cardMonthTotals, mergeCardReport, shiftCardMonth, type CardState } from './domain/card.ts';
 
 /* Parent-side contract: exact command names, camelCase arguments, and resolved JSON shapes. */
 type AccessMode = 'auto' | 'direct' | 'webvpn';
-type BrowserSource = 'cg' | 'mooc' | 'chaoxing' | 'ecard';
-type LearningSource = Exclude<BrowserSource, 'ecard'>;
+type BrowserSource = 'cg' | 'mooc' | 'chaoxing' | 'ecard' | 'grades';
+type LearningSource = 'cg' | 'mooc' | 'chaoxing';
 type BrowserCollectionArgs = { label: string; target: BrowserSource | 'card'; args: Record<string, unknown> };
 interface PortalDashboard { profile?: unknown; news?: unknown; todos?: unknown; dataCards?: unknown; apps?: unknown; services?: unknown; hotSearches?: unknown; errors?: unknown; staleFields?: string[] }
 type PortalWeek = CourseOccurrence[];
@@ -715,10 +715,14 @@ function assignmentOverdueLabel(task: { completed: boolean; deadline: string | n
 function gradeData(): GradeSemester[] { return state.mode === 'demo' ? demoSemesters : state.grades.data?.semesters ?? []; }
 function renderGrades(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('ACADEMIC RECORD', '成绩记录', '成绩从教务门户读取。未授权、缺失与零分会分别呈现。'));
-  const action = el('div', 'page-actions'); action.append(withSource('教务门户'), button(state.grades.status === 'loading' ? '读取中…' : '同步成绩', 'load-grades', 'button primary')); page.append(action);
+  const action = el('div', 'page-actions'); action.append(withSource('教务门户'), button(state.grades.status === 'loading' ? '读取中…' : '同步成绩', 'load-grades', 'button primary'), button('打开教务网页', 'grades-open', 'button quiet'), button('从网页同步', 'grades-browser-sync', 'button quiet')); page.append(action);
   if (state.grades.status === 'error' && state.mode === 'live') page.append(el('div', 'inline-error', `成绩读取失败：${state.grades.error}`));
   if (state.mode === 'live' && !liveReady() && !state.grades.data) { page.append(emptyState('成绩暂不可用', '登录并连接教务门户后读取；不会展示演示分数。', 'go:settings')); return page; }
   if (state.grades.status === 'loading' && state.mode === 'live') page.append(loadingState('正在安全读取成绩…'));
+  if (state.mode === 'live' && state.grades.data?.failedTerms.length) {
+    const failed = state.grades.data.failedTerms.map(code => state.grades.data?.semesters.find(term => term.termCode === code)?.name || code);
+    page.append(el('p', 'inline-error', `以下学期本次未读取，已有成绩保留：${failed.join('、')}`));
+  }
   const semesters = gradeData(); if (!semesters.length) { page.append(emptyState('暂时没有成绩记录', state.mode === 'demo' ? '示例成绩文件为空。' : '门户没有返回已发布成绩。')); return page; }
   for (const semester of semesters) {
     const stats = gradeStatistics(semester.courses); const card = el('section', 'card semester-card'); const head = el('div', 'semester-heading'); head.append(el('div', '', ''), withSource(semester.current ? '当前学期' : '已发布成绩'));
@@ -737,22 +741,34 @@ function renderCardPage(): HTMLElement {
   const tools = el('div', 'page-actions'); tools.append(withSource('校园卡官方页面'), button('打开校园卡', 'card-open', 'button quiet'), button('同步校园卡', 'card-sync', 'button primary')); page.append(tools);
   if (state.mode === 'live' && !liveReady()) { page.append(emptyState('校园卡数据暂不可用', '连接校园账户并在官方校园卡页面登录后，再主动读取。', 'go:settings')); return page; }
   if (state.card.status === 'error' && state.mode === 'live') page.append(el('div', 'inline-error', `校园卡读取失败：${state.card.error}`));
+  if (state.mode === 'live' && state.card.data) {
+    for (const warning of state.card.data.warnings) page.append(el('p', 'inline-error', warning));
+  }
   const snapshot = state.mode === 'demo' ? createDemoSnapshot().dataCards : listData<DataCard>(state.dashboard.data?.dataCards, []);
   const balance = state.card.data?.balance;
   const balanceCard = el('section', 'card balance-panel'); balanceCard.append(el('span', 'eyebrow', 'WALLET BALANCE'), el('h2', '', '主钱包余额'));
   if (state.card.status === 'loading' && state.mode === 'live') balanceCard.append(loadingState('正在读取余额…'));
-  else if (balance) { balanceCard.append(el('strong', 'balance-value', `¥ ${balance.balance.toFixed(2)}`)); if (balance.subsidy !== null) balanceCard.append(el('p', 'muted', `补助余额 ¥ ${balance.subsidy.toFixed(2)} · ${balance.status}`)); }
+  else if (balance && state.mode === 'live') { balanceCard.append(el('strong', 'balance-value', `¥ ${balance.balance.toFixed(2)}`)); if (balance.subsidy !== null) balanceCard.append(el('p', 'muted', `补助余额 ¥ ${balance.subsidy.toFixed(2)}`)); if (balance.status) balanceCard.append(el('p', 'muted', balance.status)); }
   else if (state.mode === 'demo') { const demoBalance = snapshot.find(item => item.name === '校园卡余额'); balanceCard.append(el('strong', 'balance-value masked', demoBalance?.value === '***' ? '¥ ＊＊＊' : '示例未提供')); balanceCard.append(el('p', 'muted', '此卡余额为离线示例，不是真实账户数据。')); }
   else balanceCard.append(emptyState('尚未读取余额', '只有同步成功后才显示金额。'));
   page.append(balanceCard);
-  if (state.mode === 'live' && state.card.data) {
-    const bills = el('section', 'card bills-panel'); const month = state.card.data.months[state.cardMonth]; bills.append(sectionTitle('交易流水', 'TRANSACTIONS'));
-    const monthNav = el('div', 'month-nav'); monthNav.append(button('←', 'card-month-prev', 'icon-button'), el('strong', '', state.cardMonth), button('→', 'card-month-next', 'icon-button')); bills.append(monthNav, withSource('已读取的本地快照'));
-    if (!month) bills.append(emptyState('尚无此月流水', '通过上方按钮从校园卡页面读取。'));
-    else { const totals = cardMonthTotals(month); bills.append(el('p', 'muted', `收入 ¥${totals.income.toFixed(2)} · 支出 ¥${totals.expense.toFixed(2)}${month.truncated ? ' · 仅显示最近 10 页' : ''}`)); for (const bill of month.bills) { const row = el('div', 'bill-row'); row.append(el('span', '', bill.subject), el('time', '', bill.timeText), el('strong', bill.amount < 0 ? 'expense' : 'income', `${bill.amount < 0 ? '−' : '+'}¥${Math.abs(bill.amount).toFixed(2)}`)); bills.append(row); } }
+  if (state.mode === 'live') {
+    const bills = el('section', 'card bills-panel'); const month = state.card.data?.months[state.cardMonth]; bills.append(sectionTitle('交易流水', 'TRANSACTIONS'));
+    const monthNav = el('div', 'month-nav'); const previous = button('←', 'card-month-prev', 'icon-button'), next = button('→', 'card-month-next', 'icon-button'); previous.setAttribute('aria-label', '上个月'); next.setAttribute('aria-label', '下个月'); previous.disabled = state.cardMonth <= '2000-01'; next.disabled = state.cardMonth >= monthNow(); monthNav.append(previous, el('strong', '', state.cardMonth), next); bills.append(monthNav, withSource('已读取的本地快照'));
+    if (!month) bills.append(emptyState('尚无此月流水', '选择月份后点击同步校园卡，从官方页面读取。'));
+    else {
+      const totals = cardMonthTotals(month); bills.append(el('p', 'muted', `收入 ¥${totals.income.toFixed(2)} · 支出 ¥${totals.expense.toFixed(2)}${month.truncated ? ' · 仅显示前 10 页，更多流水请在卡务网页查看' : ''}`));
+      if (!month.bills.length) bills.append(emptyState('该月没有流水记录', '官方页面返回了空的交易清单。'));
+      for (const bill of month.bills) {
+        const row = el('div', 'bill-row'); const detail = el('div'); detail.append(el('strong', '', bill.subject || '校园卡交易'), el('time', '', bill.timeText));
+        const metadata = [bill.station, bill.balanceAfter !== null ? `余额 ¥${bill.balanceAfter.toFixed(2)}` : '', bill.fee !== null && bill.fee !== 0 ? `手续费 ¥${bill.fee.toFixed(2)}` : ''].filter(Boolean);
+        if (metadata.length) detail.append(el('small', 'muted', metadata.join(' · ')));
+        row.append(detail, el('strong', bill.amount < 0 ? 'expense' : 'income', `${bill.amount < 0 ? '−' : '+'}¥${Math.abs(bill.amount).toFixed(2)}`)); bills.append(row);
+      }
+    }
     page.append(bills);
-  } else if (state.mode === 'demo') { const note = el('section', 'card bills-panel'); note.append(sectionTitle('交易流水', 'TRANSACTIONS'), emptyState('示例没有交易明细', '不会凭空生成校园消费记录。')); page.append(note); }
-  else page.append(el('p', 'safe-note', `当前账期范围：${cardMonthRange(monthNow()).start} 至 ${cardMonthRange(monthNow()).end}`)); return page;
+  } else { const note = el('section', 'card bills-panel'); note.append(sectionTitle('交易流水', 'TRANSACTIONS'), emptyState('示例没有交易明细', '不会凭空生成校园消费记录。')); page.append(note); }
+  return page;
 }
 function renderMore(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('MORE FROM YOUR DESK', '更多工具', '学习之外的校园信息与本机偏好设置。'));
@@ -901,14 +917,18 @@ async function clearSession(): Promise<void> {
   } catch (error) { if (isCurrentSessionRequest(request)) notice(errText(error), 'error'); }
   finally { if (isCurrentSessionRequest(request)) setBusy(false); }
 }
-async function loadGrades(): Promise<void> {
-  if (!desktop || !liveReady()) { if (!desktop) notice('教务数据仅可在桌面应用连接学校账户后读取。'); return; }
+async function loadGrades(fromBrowser = false): Promise<void> {
+  if (state.mode === 'demo') { notice('离线示例不会读取教务成绩。'); return; }
+  if (!desktop || !liveReady()) { notice('请先连接学校账户，再读取教务成绩。'); return; }
   const epoch = accountEpoch, scope = accountScope, generation = beginAccountRequest('grades');
   state.grades.status = 'loading'; state.grades.error = ''; render();
   try {
-    const data = await call('portal_grades');
+    const raw = fromBrowser
+      ? await call('collect_browser_data', { label: state.serviceLabels.grades ?? '', target: 'grades', args: {} })
+      : await call('portal_grades');
     if (!isCurrentAccountRequest(epoch, scope, 'grades', generation)) return;
-    state.grades.data = data; state.grades.status = 'ready'; state.grades.error = '';
+    const report = mergeGradeReport(parseGradeReport(raw), state.grades.data?.semesters ?? []);
+    state.grades.data = report; state.grades.status = 'ready'; state.grades.error = '';
   } catch (error) {
     if (!isCurrentAccountRequest(epoch, scope, 'grades', generation)) return;
     state.grades.status = 'error'; state.grades.error = errText(error);
@@ -952,7 +972,7 @@ async function openService(name: string, url: string): Promise<void> {
   try {
     const label = await call('open_service', { name, url });
     const host = new URL(url).hostname.toLowerCase();
-    const source: BrowserSource | null = host.includes('neucsecg') || /\bCG\b/i.test(name) ? 'cg' : host.includes('icourse163') || /MOOC/i.test(name) ? 'mooc' : host.includes('chaoxing') || /学习通/.test(name) ? 'chaoxing' : host.includes('ecard') || /一卡通/.test(name) ? 'ecard' : null;
+    const source: BrowserSource | null = host === 'jwxt.neu.edu.cn' ? 'grades' : host.includes('neucsecg') || /\bCG\b/i.test(name) ? 'cg' : host.includes('icourse163') || /MOOC/i.test(name) ? 'mooc' : host.includes('chaoxing') || /学习通/.test(name) ? 'chaoxing' : host.includes('ecard') || /一卡通/.test(name) ? 'ecard' : null;
     if (source) state.serviceLabels[source] = label;
     notice(`已在服务窗口打开：${name}`, 'good');
   }
@@ -974,7 +994,7 @@ async function cardAction(open = false, requestedMonth = state.cardMonth): Promi
     const nextState = mergeCardReport({ balance: report.balance ?? null, bills: report.bills ?? null, month: report.month ?? month, truncated: report.truncated ?? false, warnings: report.warnings ?? [] }, accountKey, state.card.data);
     if (!nextState.balance && !nextState.months[month]) throw new Error(report.warnings?.join('；') || '校园卡页面没有返回有效数据。');
     state.card.data = nextState;
-    state.card.status = 'ready'; state.card.error = ''; notice('校园卡数据已更新。', 'good');
+    state.card.status = 'ready'; state.card.error = ''; notice(nextState.warnings.length ? nextState.warnings.join('；') : '校园卡数据已更新。', nextState.warnings.length ? 'info' : 'good');
   } catch (error) {
     if (!isCurrentAccountRequest(epoch, scope, 'card', generation)) return;
     state.card.status = 'error'; state.card.error = errText(error); notice(state.card.error, 'error');
@@ -1207,14 +1227,16 @@ app.addEventListener('click', async event => {
     case 'refresh-dashboard': await refreshDashboard(); break;
     case 'load-week': await loadWeek(); break;
     case 'load-grades': await loadGrades(); break;
+    case 'grades-open': await openService('教务成绩', 'https://jwxt.neu.edu.cn/jwapp/sys/homeapp/'); break;
+    case 'grades-browser-sync': await loadGrades(true); break;
   case 'schedule-view': scheduleView = scheduleView === 'days' ? 'periods' : 'days'; render(); break;
     case 'week-prev': moveWeek(-1); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'week-next': moveWeek(1); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'week-now': selectScheduleDate(state.mode === 'demo' ? addDays(anchorWeekStart, 1) : isoDate(new Date())); if (state.mode === 'live') await loadWeek(); else render(); break;
     case 'card-open': await cardAction(true); break;
     case 'card-sync': await cardAction(); break;
-    case 'card-month-prev': state.cardMonth = shiftCardMonth(state.cardMonth, -1); if (state.card.status === 'ready') await cardAction(); else render(); break;
-    case 'card-month-next': state.cardMonth = shiftCardMonth(state.cardMonth, 1); if (state.card.status === 'ready') await cardAction(); else render(); break;
+    case 'card-month-prev': if (state.cardMonth > '2000-01') state.cardMonth = shiftCardMonth(state.cardMonth, -1); render(); break;
+    case 'card-month-next': if (state.cardMonth < monthNow()) state.cardMonth = shiftCardMonth(state.cardMonth, 1); render(); break;
     case 'load-captcha': await loadCaptcha(); break;
     case 'request-sms': await requestSms(); break;
     case 'submit-sms': await submitSms(); break;

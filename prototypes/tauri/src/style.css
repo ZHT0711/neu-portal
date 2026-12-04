@@ -326,7 +326,8 @@ kbd { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--line); border-ra
 .bills-panel { display: grid; gap: 8px; }
 .month-nav { display: flex; align-items: center; justify-content: center; gap: 13px; }
 .month-nav strong { font-family: var(--mono); font-size: 11px; font-weight: 500; }
-.bill-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(125px, .8fr) auto; align-items: center; gap: 8px; min-height: 39px; border-bottom: 1px solid var(--line); }
+.bill-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 39px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.bill-row > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .bill-row span { font-size: 9px; }
 .bill-row time { color: var(--muted); font-family: var(--mono); font-size: 8px; }
 .bill-row strong { font-family: var(--mono); font-size: 9px; font-weight: 500; }
@@ -448,7 +449,7 @@ kbd { flex: 0 0 auto; padding: 3px 5px; border: 1px solid var(--line); border-ra
   .grade-row span { padding-inline: 3px; font-size: 8px; }
   .more-grid { grid-template-columns: 1fr; }
   .more-card { min-height: 112px; }
-  .bill-row { grid-template-columns: minmax(84px, 1fr) minmax(105px, .9fr) auto; gap: 5px; }
+  .bill-row { gap: 5px; }
   .bill-row span { font-size: 8px; }
   .bill-row time { font-size: 7px; }
   .notice { margin-bottom: 11px; }

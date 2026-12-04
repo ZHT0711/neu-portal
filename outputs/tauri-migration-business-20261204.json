@@ -1,0 +1,26 @@
+{
+  "status": "pending-ci",
+  "verificationPolicy": "Build and tests in CI only; no local compilation per operator instruction",
+  "previousStartup": {
+    "commit": "d52ed3b902863a2cbcab81a2ffdc97eb3bbf18aa",
+    "run": 47338602950,
+    "allFourJobsSuccessful": true,
+    "frontendReady": true,
+    "readyAttempt": 5,
+    "nonblankContrastingFraction": 0.05707466556662149,
+    "stablePidObservationSeconds": 84,
+    "screenshotReviewed": true
+  },
+  "changes": [
+    "Grades: official browser entry and fixed-script synchronization",
+    "Grade partial failure preserves only failed terms in UI and encrypted native cache",
+    "Browser grade response supersedes earlier HTTP response",
+    "Card: warning/status/zero subsidy, terminal, fee, balance after transaction",
+    "Card: explicit month selection without automatic network, empty successful month, first-sync and failed-state month navigation"
+  ],
+  "validation": {
+    "typescriptLsp": "main.ts/style.css clean; CJS diagnostics timed out",
+    "ci": null
+  },
+  "scope": "Fixtures and platform build/startup; real campus credentials and devices remain unverified"
+}
