@@ -428,28 +428,25 @@ pub(crate) async fn clear_local_session(
     crate::SESSION_REVISION.fetch_add(1, Ordering::SeqCst);
     crate::browser_data::cancel_all();
     let _serial = crate::SESSION_OPERATIONS.lock().await;
+    // Stop native pages before clearing the store so a closing document cannot
+    // retain a session Cookie omitted from the persisted Rust snapshot.
+    for command in ["closeService", "closeLogin", "clearCookies"] {
+        plugin
+            .0
+            .run_mobile_plugin_async::<()>(command, ())
+            .await
+            .map_err(|_| "无法停止网页或清除校园 WebView Cookie".to_string())?;
+    }
     let _guard = crate::SESSION_WRITE
         .lock()
         .map_err(|_| "会话保存锁不可用")?;
     let state = read_native_state(&app).unwrap_or_default();
-    plugin
-        .0
-        .run_mobile_plugin_with_webview::<()>(
-            window.as_ref(),
-            "clearCookies",
-            CookiesPayload {
-                cookies: &state.cookies,
-            },
-        )
-        .map_err(|_| "无法清除校园 WebView Cookie".to_string())?;
     let durable = durable_non_account_data(&state.data);
     let cleared = StoredState {
         data: durable,
         ..StoredState::default()
     };
     write_native_state(&app, &cleared)?;
-    let _ = plugin.0.run_mobile_plugin::<()>("closeService", ());
-    let _ = plugin.0.run_mobile_plugin::<()>("closeLogin", ());
     for (label, remote) in app.webview_windows() {
         if label != "main" {
             let _ = remote.close();

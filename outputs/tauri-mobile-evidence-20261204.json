@@ -6,7 +6,7 @@
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "e94143a9aaad56a5886e482a7470cf2dcdc1b43fc465d06b069f5399bcd77e3c",
+    "installedApkSha256": "b3469271033256545b2a8b46431c2dd3a60a6166fdf4bc59329e2958f04b70d1",
     "browser": "133.0.6943.137",
     "interceptedRequests": [
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
@@ -19,7 +19,9 @@
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
       "https://www.icourse163.org/",
-      "https://mooc1.chaoxing.com/"
+      "https://mooc1.chaoxing.com/",
+      "https://www.icourse163.org/",
+      "https://www.icourse163.org/"
     ],
     "blockedOtherRequests": 0,
     "checks": [
@@ -34,20 +36,21 @@
       "same-URL replacement revokes request and destroys old WebView",
       "system Back navigates before returning to app and preserving sync",
       "closed service rejected",
-      "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP"
+      "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP",
+      "logout clears uncaptured native webpage Cookies"
     ]
   },
   "network": {
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 1050,
+    "elapsedMs": 2482,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
   "strictAndroidCliBuildPassed": true,
   "instrumentationBuildExit": 0,
   "mobileSmokeScriptExit": 0,
-  "apkBytes": 401727872,
+  "apkBytes": 401664248,
   "androidPolicy": {
     "installedPolicyTestPassed": true,
     "test": "NetworkPolicyTest",
@@ -81,5 +84,19 @@
     "rustReleaseTests": 46,
     "domainTests": 28,
     "uiSmokePassed": true
+  },
+  "logout": {
+    "counterexampleApkSha256": "e94143a9aaad56a5886e482a7470cf2dcdc1b43fc465d06b069f5399bcd77e3c",
+    "counterexample": "Synthetic Cookie set by the service page and absent from StoredState survives logout and reopening",
+    "redExit": 1,
+    "greenExit": 0,
+    "androidRuntimePassed": true,
+    "windowsStrictReleaseTests": 46,
+    "iosRuntimeTested": false,
+    "logs": [
+      "prototypes/tauri/outputs/logout-cookie-red.log",
+      "prototypes/tauri/outputs/logout-cookie-green.log"
+    ],
+    "scope": "Android36 intercepted webpage fixture, no real school account; iOS source change requires the new commit CI and has no logout runtime assertion"
   }
 }

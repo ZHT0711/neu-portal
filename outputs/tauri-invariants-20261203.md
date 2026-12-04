@@ -57,6 +57,8 @@
 
 | I-42 | Android系统网络策略应支持导航allowlist中的旧HTTP服务，同时认证域禁止明文 | 原安装APK的仪器测试在`jwxt.neu.edu.cn`处失败；新Manifest在debug/release共用按域策略，16个旧host/7个禁止host/3个本地host的实际系统查询通过，完整native+HTTPS脚本exit0。release合并Manifest引用同一配置 | 反例已修复；Android36 debug运行通过；release安装运行未验 |
 
+| I-43 | 移动退出必须清除网页已设置但尚未采集到Rust快照的Cookie | Android36实际反例：慕课夹具设置合成Cookie、不采集，原APK退出后重开仍读到（red exit1）。修复先停止原生页面，再清空应用Cookie存储；同一夹具及完整移动回归green exit0，严格Windows46项通过。Android登录页dismiss停止/销毁，iOS删除default WK store全部Cookie | 反例已找到并修复；Android夹具通过；iOS退出运行未验 |
+
 ## 4. 领域模型与 UI 状态
 
 | ID | 不变量 | 证据或反例 | 状态 |
@@ -77,7 +79,7 @@
 ## 5. 已发现的明确反例/不可声称项
 
 1. **整体 100 倍性能没有成立。** 最新 12,062 项 Chromium 真 DOM 基准（1280×900）挂载 787.609 ms、54 项挂载、热搜 dispatch 中位数 0.4 ms、dispatch-to-two-RAF 中位数 27.2 ms/p95 36.7 ms；纯搜索 no-match 短查询索引约 0.9 μs 对完整扫描约 20.96 ms，但这是领域微基准，不能推出全应用 100 倍。与上一回合类似负载数据有波动，不构成稳定的 100× 证明。
-2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明及Android策略测试后的工作树34,412行，Flutter `lib`为14,415行，Tauri含原生/工具12,884行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净减少374行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
+2. **代码库减少一半没有成立。** 按`tools/measure-source.py`声明扩展名统计全部受控源码物理行（空行、注释、测试和原生生成源码均计入），共同祖先`6906ee15`为20,095行；共享采集脚本去重、Cookie证明、Android策略与退出回归后的工作树34,428行，Flutter `lib`为14,415行，Tauri含原生/工具12,900行。此前移动阶段34,786行；随后增加iOS/认证协议检查、Cookie证明及Android策略测试并删除622行重复脚本，当前净减少358行。该结果补齐`.kts`/`.gradle`/`.java`等源码扩展名，基线和当前均重算，替代之前漏计扩展名的草稿。完整逐文件哈希见`tauri-source-metrics-20261204.json`。保留Flutter原客户端时，仅`lib`就超过基线一半，不能删测试、压行或排除新增代码来宣布整库减半。
 3. **真实登录、校园网络、真实Cookie、手机和iOS构建/运行不能由当前夹具证明。** 已建立Android 36隔离模拟器并通过原生WebView采集smoke；使用截获响应、无校园账号，只证明该模拟器上的桥接和生命周期行为。提交5af371a的iOS simulator完整编译/链接通过；提交97b3699的fresh simulator安装、启动、8秒进程存活和主界面截图已通过，仍不证明真实校园业务；不能据此声称移动SSO持久化始终有效。
 4. **浏览器迁移仍不完整。** Windows隔离桌面smoke已验证导航/刷新/复制/关闭和remote IPC隔离；Android 36原生WebView验证返回后同步、系统返回键、同URL替换与关闭隔离。UA、权限、新窗口、系统外部浏览器、HTTP/HTTPS组合、真实手机/校园认证以及iOS运行仍未完整验证。Android构建的Gradle任务另发现硬编码旧项目CLI绝对路径，现改为当前仓库的Node依赖；构建通过不能代替上述运行验证。
 5. **远端服务协议本身可能变化。** 固定字段、URL、页面结构的单元测试只证明当前夹具下的适配器行为，不能证明学校服务器未来返回值不变。

@@ -5,7 +5,7 @@
 ## 本机产物与结果
 
 - Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
-- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,727,872 bytes，SHA-256 `E94143A9AAAD56A5886E482A7470CF2DCDC1B43FC465D06B069F5399BCD77E3C`。安装后的`base.apk`哈希与该构建一致。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,664,248 bytes，SHA-256 `B3469271033256545B2A8B46431C2DD3A60A6166FDF4BC59329E2958F04B70D1`。安装后的`base.apk`哈希与该构建一致。
 - 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
 - Windows严格release回归现为46项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
 
@@ -21,7 +21,7 @@
 
 修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
 
-同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,050 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时2,482 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
 
 ## 复现与证据
 
@@ -48,6 +48,14 @@ iOS实际链接器报`Undefined symbols for architecture arm64: _init_plugin_ses
 新APK上的仪器测试通过16个旧目录host、7个禁止host和3个本地asset/dev host策略查询。release合并Manifest确认也引用该策略；未以debug运行宣称release安装通过。新增仪器APK只重用Tauri已完成的应用编译，单独Gradle打包时排除Rust聚合构建任务，避免在Tauri options server结束后错误触发所有ABI构建；没有跳过前一步生产APK构建。
 
 `tools/run-mobile-smoke.sh`现先安装并执行该系统策略测试，匹配`OK (1 test)`才继续fixture/公开HTTPS。本机完整脚本exit0、仪器APK构建exit0；安装后base.apk哈希与上文新产物一致。日志位于`outputs/mobile-network-policy-before.log`、`mobile-network-policy.log`、`network-policy-full-smoke.log`，源码统计随新增测试更新。
+
+## 移动退出 Cookie 反例与修复
+
+Flutter 的 `clearWebViewCookies` 清空应用 WebView 的整个 Cookie 存储；此前移动 Tauri 仅按 `StoredState.cookies` 的键删除。新增夹具先在慕课页设置合成 `NEU_SMOKE_UNCAPTURED` Cookie，不采集到 Rust 快照，然后退出并重开同一页。原 APK `E94143A9...77E3C` 运行失败（exit1）：Cookie 仍存在；失败断言前已删除合成标记。
+
+修复后 Rust 先异步等待关闭服务/登录页面，再调用原生全 Cookie 清理并清除账号快照；不跨 await 持有同步会话写锁。Android 使用应用内 `CookieManager.removeAllCookies` 并等待回调/flush，登录页 dismiss 时停止加载并销毁。iOS 停止登录加载并删除 default WK Cookie store 的所有 Cookie，避免只清快照键。偏好/本地事项仍按原数据过滤策略保留。
+
+上述当前 APK 的完整 `run-mobile-smoke.sh` exit0，包含系统网络策略、新退出夹具、原有采集生命周期和独立 Rust HTTPS；严格 Windows release 46项通过。红/绿日志：`prototypes/tauri/outputs/logout-cookie-red.log` / `logout-cookie-green.log`。iOS 本次只在 Windows 解析过语法，新提交的云端构建/启动须独立核实，没有 iOS 退出业务运行证据。上一提交 a36b93e 的云端 Android、Windows 和 proof 已成功，iOS 仍在运行。
 
 ## 范围限制
 

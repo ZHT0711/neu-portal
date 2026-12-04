@@ -107,7 +107,12 @@ class SessionCookiesPlugin(
           Dialog(activity).apply {
             setContentView(layout)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setOnDismissListener { if (loginWebView === webView) loginWebView = null }
+            setOnDismissListener {
+              if (loginWebView === webView) { loginWebView = null; loginDialog = null }
+              layout.removeView(webView)
+              webView.stopLoading()
+              webView.destroy()
+            }
           }
         close.setOnClickListener { dialog.dismiss() }
         loginWebView = webView
@@ -276,7 +281,7 @@ class SessionCookiesPlugin(
   fun restoreCookies(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(CookieListArgs::class.java)
-      applyCookies(args.cookies, deleting = false) { success ->
+      applyCookies(args.cookies) { success ->
         if (success) invoke.resolve() else invoke.reject("无法恢复校园 Cookie")
       }
     } catch (_: Exception) {
@@ -286,13 +291,17 @@ class SessionCookiesPlugin(
 
   @Command
   fun clearCookies(invoke: Invoke) {
-    try {
-      val args = invoke.parseArgs(CookieListArgs::class.java)
-      applyCookies(args.cookies, deleting = true) { success ->
-        if (success) invoke.resolve() else invoke.reject("无法清除校园 Cookie")
+    ui.post {
+      try {
+        val manager = CookieManager.getInstance()
+        // Webpage sessions may not have been captured into StoredState yet.
+        manager.removeAllCookies {
+          manager.flush()
+          invoke.resolve()
+        }
+      } catch (_: Exception) {
+        invoke.reject("无法清除校园 Cookie")
       }
-    } catch (_: Exception) {
-      invoke.reject("无法清除校园 Cookie")
     }
   }
 
@@ -369,7 +378,6 @@ class SessionCookiesPlugin(
 
   private fun applyCookies(
     cookies: List<Map<String, Any?>>,
-    deleting: Boolean,
     done: (Boolean) -> Unit,
   ) {
     val manager = CookieManager.getInstance()
@@ -388,25 +396,20 @@ class SessionCookiesPlugin(
         val url = "https://$host$path"
         val attrs =
           buildString {
-            append(name).append('=').append(if (deleting) "" else value)
+            append(name).append('=').append(value)
             if (!hostOnly && domain != null) append("; Domain=").append(domain)
             append("; Path=").append(path)
-            if (deleting) {
-              append("; Max-Age=0")
-            } else {
-              if (cookie["secure"] as? Boolean != false) append("; Secure")
-              if (cookie["http_only"] as? Boolean != false) append("; HttpOnly")
-              (cookie["expires"] as? Number)?.toLong()?.let {
-                append("; Expires=").append(
-                  java.text
-                    .SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
-                    .apply {
-                      timeZone = java.util.TimeZone.getTimeZone("GMT")
-                    }.format(java.util.Date(it * 1000)),
-                )
-              }
-              (cookie["same_site"] as? String)?.let { append("; SameSite=").append(it) }
+            if (cookie["secure"] as? Boolean != false) append("; Secure")
+            if (cookie["http_only"] as? Boolean != false) append("; HttpOnly")
+            (cookie["expires"] as? Number)?.toLong()?.let {
+              append("; Expires=").append(
+                java.text
+                  .SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
+                  .apply { timeZone = java.util.TimeZone.getTimeZone("GMT") }
+                  .format(java.util.Date(it * 1000)),
+              )
             }
+            (cookie["same_site"] as? String)?.let { append("; SameSite=").append(it) }
           }
         url to attrs
       }
@@ -448,7 +451,7 @@ class SessionCookiesPlugin(
         val map = item.keys().asSequence().associateWith { key -> item.opt(key) }
         records += map
       }
-      applyCookies(records, deleting = false) { }
+      applyCookies(records) { }
     } catch (_: Exception) {
       // A stale/unreadable encrypted snapshot is never replaced with plaintext.
     }

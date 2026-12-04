@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "8a2ae993c3124b3e00e77841e15cef6e946ae2ac",
+  "headAtMeasurement": "a36b93e6925bd93472291448f0b1dddf958ed0bb",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -534,8 +534,8 @@
     "ref": "working-tree",
     "repository": {
       "files": 136,
-      "rawLines": 34412,
-      "bytes": 1436851
+      "rawLines": 34428,
+      "bytes": 1437970
     },
     "flutterLib": {
       "files": 35,
@@ -544,8 +544,8 @@
     },
     "tauriClientWithNativeAndTools": {
       "files": 53,
-      "rawLines": 12884,
-      "bytes": 638380
+      "rawLines": 12900,
+      "bytes": 639499
     },
     "files": [
       {
@@ -898,9 +898,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/SessionCookiesPlugin.kt",
-        "lines": 554,
-        "bytes": 20878,
-        "sha256": "c6a175b8e4a93599d14254b4a46a9af05ab950da423620d95d95d2d80dfd79f4"
+        "lines": 557,
+        "bytes": 20848,
+        "sha256": "c00fa3cdc34f80b484946131f05b8e43cb178041a0cf971149d0251acfcc6d2c"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/build.gradle.kts",
@@ -940,9 +940,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/ios/Sources/SessionCookiesPlugin.swift",
-        "lines": 488,
-        "bytes": 21151,
-        "sha256": "76804772ebff590a1dba45e9356fb04e4100faf666d40f74e6a21c9df62607d9"
+        "lines": 471,
+        "bytes": 20266,
+        "sha256": "462259262427f9c9e1b20013e5018570d0125532bbe26d437633813b272b8a7f"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/android_tls.rs",
@@ -994,9 +994,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/src/mobile_session.rs",
-        "lines": 573,
+        "lines": 570,
         "bytes": 18870,
-        "sha256": "56b1707e2d79befd5e5f1ff44c7745ce2cad930900bd776f5beb776345738442"
+        "sha256": "9b31c22c9187ee7b7eda0e43d5e9e4128b08ec8eb6263431837451b7cfb03ceb"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/portal.rs",
@@ -1132,9 +1132,9 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-mobile.cjs",
-        "lines": 160,
-        "bytes": 10701,
-        "sha256": "d5ebdcab7c7fe70a9815f6d3b5e8f7e4cdede15dc61e08aa494f6c2fbe97e776"
+        "lines": 193,
+        "bytes": 12735,
+        "sha256": "840614d9d1d3c9af178937065d999d8831bff2c0847968eff557278c34d891d1"
       },
       {
         "path": "prototypes/tauri/tools/smoke-native.cjs",
@@ -1366,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7124657875093308,
+  "repositoryReductionFraction": -0.7132620054739984,
   "halfRepositoryAchieved": false
 }

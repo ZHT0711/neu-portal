@@ -244,32 +244,18 @@ private final class SessionLoginController: UIViewController {
   }
 
   @objc public func clearCookies(_ invoke: Invoke) {
-    do {
-      let payload = try JSONSerialization.jsonObject(with: Data(invoke.getRawArgs().utf8)) as? [String: Any]
-      let records = payload?["cookies"] as? [[String: Any]] ?? []
-      guard let webView = contextualWebView(invoke) else {
-        invoke.reject("本地 WebView 不可用")
-        return
-      }
-      webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { current in
-        let keys = Set(records.compactMap { record -> String? in
-          guard let name = record["name"] as? String,
-                let domain = record["domain"] as? String,
-                let path = record["path"] as? String else { return nil }
-          return Self.cookieKey(name: name, domain: domain, path: path)
-        })
-        let selected = current.filter {
-          Self.allowedDomain($0.domain) && keys.contains(Self.cookieKey(name: $0.name, domain: $0.domain, path: $0.path))
-        }
+    DispatchQueue.main.async {
+      // All app service/login WebViews use the default store. Clear Cookies
+      // that webpages acquired even if Rust never captured them into a snapshot.
+      let store = WKWebsiteDataStore.default().httpCookieStore
+      store.getAllCookies { current in
         let group = DispatchGroup()
-        for cookie in selected {
+        for cookie in current {
           group.enter()
-          webView.configuration.websiteDataStore.httpCookieStore.delete(cookie) { group.leave() }
+          store.delete(cookie) { group.leave() }
         }
         group.notify(queue: .main) { invoke.resolve() }
       }
-    } catch {
-      invoke.reject("无法清除校园 Cookie")
     }
   }
 
@@ -333,6 +319,7 @@ private final class SessionLoginController: UIViewController {
 
   @objc public func closeLogin(_ invoke: Invoke) {
     DispatchQueue.main.async {
+      self.loginWebView?.stopLoading()
       self.loginController?.dismiss(animated: true)
       self.loginController = nil
       self.loginWebView = nil
@@ -443,10 +430,6 @@ private final class SessionLoginController: UIViewController {
       "expires": cookie.expiresDate.map { $0.timeIntervalSince1970 } as Any? ?? NSNull(),
       "same_site": cookie.properties?[HTTPCookiePropertyKey(rawValue: "SameSite")] as? String as Any? ?? NSNull(),
     ]
-  }
-
-  private static func cookieKey(name: String, domain: String, path: String) -> String {
-    "\(name)|\(domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased())|\(path)"
   }
 
   private static func allowedDomain(_ raw: String) -> Bool {

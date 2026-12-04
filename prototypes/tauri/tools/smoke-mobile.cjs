@@ -142,6 +142,39 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     assert.match(loginRequired, /请先在平台网页完成登录后同步/, `${target} native cookie callback works and rejects absent identity before network I/O`);
     await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
   }
+  // A webpage can acquire session Cookies before any Rust snapshot captures
+  // them. Logout must clear those too, even when StoredState.cookies is empty.
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', { name: '退出边界夹具', url: 'https://www.icourse163.org/' }));
+  let logoutPage;
+  for (let i = 0; i < 60; i++) {
+    logoutPage = pages().find(p => p.url().startsWith('https://www.icourse163.org/'));
+    if (logoutPage) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(logoutPage);
+  await logoutPage.waitForLoadState('domcontentloaded');
+  assert.ok(await logoutPage.evaluate(() => {
+    document.cookie = 'NEU_SMOKE_UNCAPTURED=synthetic; Secure; SameSite=Lax; Path=/';
+    return document.cookie.includes('NEU_SMOKE_UNCAPTURED=');
+  }), 'fixture Cookie exists without being saved to the Rust session');
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('clear_local_session'));
+  await main.evaluate(() => window.__TAURI_INTERNALS__.invoke('open_service', { name: '退出后重开夹具', url: 'https://www.icourse163.org/' }));
+  let reopened;
+  for (let i = 0; i < 60; i++) {
+    reopened = pages().find(p => p !== logoutPage && p.url().startsWith('https://www.icourse163.org/'));
+    if (reopened) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(reopened);
+  await reopened.waitForLoadState('domcontentloaded');
+  const retainedUncapturedCookie = await reopened.evaluate(() => {
+    const retained = document.cookie.includes('NEU_SMOKE_UNCAPTURED=');
+    // Clean up the synthetic marker before a failed assertion exits the probe.
+    document.cookie = 'NEU_SMOKE_UNCAPTURED=; Secure; SameSite=Lax; Path=/; Max-Age=0';
+    return retained;
+  });
+  await main.evaluate(label => window.__TAURI_INTERNALS__.invoke('close_service_window', { label }), label);
+  assert.equal(retainedUncapturedCookie, false, 'logout clears webpage Cookies missing from the persisted Rust snapshot');
   const installedApk = shell('pm', 'path', 'cn.neu.portal.desktop').trim().match(/^package:(\/data\/app\/[a-zA-Z0-9_./=+~-]+\/base\.apk)$/)?.[1];
   assert.ok(installedApk, 'installed package has a single base APK in the isolated emulator');
   const installedApkSha256 = shell('sha256sum', installedApk).trim().split(/\s+/)[0];
@@ -150,7 +183,7 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 100 sec
     passed: true, syntheticOnly: true, serial, sdk: shell('getprop', 'ro.build.version.sdk').trim(),
     installedApkSha256,
     browser: browser.version(), interceptedRequests: requests, blockedOtherRequests: blocked,
-    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP'],
+    checks: ['identity origins reject HTTP including case and trailing-dot variants', 'embedded Android main WebView', 'native service WebView', 'remote IPC denied', 'arbitrary script command denied', 'actual native return preserves service document', 'fixed grade script and callbacks', 'cancellation rejects delayed result', 'same-URL replacement revokes request and destroys old WebView', 'system Back navigates before returning to app and preserving sync', 'closed service rejected', 'MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP', 'logout clears uncaptured native webpage Cookies'],
   };
   fs.writeFileSync(path.join(output, 'mobile-native-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
