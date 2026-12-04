@@ -1,11 +1,12 @@
 {
+  "date": "2026-12-04",
   "realSchoolAccountUsed": false,
   "native": {
     "passed": true,
     "syntheticOnly": true,
     "serial": "emulator-5584",
     "sdk": "36",
-    "installedApkSha256": "ea3bf8cb7d0bd78bf7312ae67b0135f9ba773d1084f13c61d19b322eb2345cc7",
+    "installedApkSha256": "e94143a9aaad56a5886e482a7470cf2dcdc1b43fc465d06b069f5399bcd77e3c",
     "browser": "133.0.6943.137",
     "interceptedRequests": [
       "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
@@ -22,6 +23,7 @@
     ],
     "blockedOtherRequests": 0,
     "checks": [
+      "identity origins reject HTTP including case and trailing-dot variants",
       "embedded Android main WebView",
       "native service WebView",
       "remote IPC denied",
@@ -35,17 +37,49 @@
       "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP"
     ]
   },
-  "strictAndroidBuildExit": 0,
-  "strictWindowsRustTests": 45,
-  "apkBytes": 401727416,
-  "swiftParseOnly": true,
-  "date": "2026-12-04",
   "network": {
     "settled": true,
     "success": true,
     "array": true,
-    "elapsedMs": 1655,
+    "elapsedMs": 1050,
     "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
   },
-  "domainTests": 28
+  "strictAndroidCliBuildPassed": true,
+  "instrumentationBuildExit": 0,
+  "mobileSmokeScriptExit": 0,
+  "apkBytes": 401727872,
+  "androidPolicy": {
+    "installedPolicyTestPassed": true,
+    "test": "NetworkPolicyTest",
+    "beforeApkSha256": "ea3bf8cb7d0bd78bf7312ae67b0135f9ba773d1084f13c61d19b322eb2345cc7",
+    "counterexample": "Previous installed APK denied cleartext for jwxt.neu.edu.cn",
+    "allowedLegacyHostCount": 16,
+    "deniedHostCount": 7,
+    "allowedLocalHostCount": 3,
+    "releaseMergedManifestReferencesSameConfig": true,
+    "releaseRuntimeTested": false,
+    "scope": "Android36 installed debug APK NetworkSecurityPolicy query plus release merged manifest check; no real legacy campus server request"
+  },
+  "ios": {
+    "commit": "97b369921d0b0a0f0b927788f5fe5a1351221634",
+    "ci": 47256349279,
+    "buildSucceeded": true,
+    "runtime": {
+      "passed": true,
+      "simulator": "19F09E95-A66B-449A-B487-3353698EF82E",
+      "bundle": "cn.neu.portal.desktop",
+      "pid": 12904,
+      "observationSeconds": 8,
+      "screenshotSha256": "331502d4b75c8f47f46a1bf963c8a29cca79405e1832a263542f16c1d0d9748d",
+      "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+    }
+  },
+  "windows": {
+    "commit": "8a2ae993c3124b3e00e77841e15cef6e946ae2ac",
+    "ci": 47257519693,
+    "job": 144788468880,
+    "rustReleaseTests": 46,
+    "domainTests": 28,
+    "uiSmokePassed": true
+  }
 }

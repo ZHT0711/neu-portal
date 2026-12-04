@@ -5,9 +5,9 @@
 ## 本机产物与结果
 
 - Android 36 Google APIs x86_64隔离模拟器`emulator-5584`，Chromium WebView `133.0.6943.137`。
-- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,727,416 bytes，SHA-256 `EA3BF8CB7D0BD78BF7312AE67B0135F9BA773D1084F13C61D19B322EB2345CC7`。安装后的`base.apk`哈希与该构建一致。
+- APK：`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`，401,727,872 bytes，SHA-256 `E94143A9AAAD56A5886E482A7470CF2DCDC1B43FC465D06B069F5399BCD77E3C`。安装后的`base.apk`哈希与该构建一致。
 - 使用`RUSTFLAGS=-D warnings`执行`npm run tauri -- android build --debug --target x86_64 --apk`，退出码0；前端构建先于Rust资源嵌入，不并行写dist。
-- Windows `cargo test --release --features tauri/custom-protocol`同样使用`-D warnings`，45项通过；domain 28项通过；Swift `-frontend -parse`通过。Swift解析只证明语法。
+- Windows严格release回归现为46项通过，domain 28项通过，提交8a2ae99的Windows云门禁也已成功。Swift语法解析只证明语法；实际iOS构建/启动证据见后文。
 
 ## 原生 WebView 夹具
 
@@ -21,7 +21,7 @@
 
 修复：Android native插件在`load`中先调用JNI初始化系统证书校验器；Gradle从Cargo.lock读取`rustls-platform-verifier-android`版本并引入对应Java组件；ProGuard显式保留Rust通过JNI调用的校验类和native入口。不改变证书验证策略。
 
-同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,655 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
+同一APK执行独立`tools/smoke-mobile-network.cjs`，公开门户HTTPS请求成功、返回数组，最近一次耗时1,050 ms（含探针结束后的匿名Cookie清理）。该脚本有35秒总看门狗。返回网络错误只证明IPC及时结束，不能视为握手成功；本机这次实际是`success:true`。探针不提交账号，执行结束清理公开接口设置的匿名Cookie。清理后原生WebView夹具完整重跑通过。
 
 ## 复现与证据
 
@@ -37,10 +37,18 @@ iOS实际链接器报`Undefined symbols for architecture arm64: _init_plugin_ses
 
 本次Windows严格release回归45项通过；提交`5af371a69397e1ec66d8a60267046b8a4f51d38a`的[CI 47255313943](https://github.com/ZHT0711/neu-portal/actions/runs/47255313943)已完成，Windows、Android、账号证明和iOS simulator完整编译/链接均成功，Xcode日志包含`BUILD SUCCEEDED`。该结果尚未涵盖iOS实际启动，新增fresh simulator安装/启动/进程存活及截图门禁将另行执行。
 
-继续审计发现原`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与认证域不降级的记录冲突；已先运行新增回归并观察失败，再修复Rust/Android/iOS三端服务导航规则。Rust严格release测试46项全部通过，包含三个认证域的大小写/末尾点变体、正常教务HTTP与精确网关端口。提交97b3699的Android云构建发现Kotlin表达式函数内新增显式return不合法，现改为最终布尔条件，本机`:app:compileUniversalDebugKotlin`已成功，修正版本的完整云端APK与smoke仍待验证。
+继续审计发现原`is_allowed_service_url`接受`http://pass.neu.edu.cn/`，与认证域不降级的记录冲突；已先运行新增回归并观察失败，再修复Rust/Android/iOS三端服务导航规则。Rust严格release测试46项全部通过，包含三个认证域的大小写/末尾点变体、正常教务HTTP与精确网关端口。提交97b3699的Android云构建发现Kotlin表达式函数内新增显式return不合法，现改为最终布尔条件，本机`:app:compileUniversalDebugKotlin`已成功，修正提交8a2ae99在云端PR运行47257519693中完整Android构建、原生fixture和独立HTTPS检查均通过；同提交push运行Android因Maven429失败，已重试失败job，不能把429误报为源码编译错误。
 
 提交97b3699的[CI 47256349279](https://github.com/ZHT0711/neu-portal/actions/runs/47256349279)中iOS构建及实际安装启动均已成功：一次性iPhone模拟器`19F09E95-A66B-449A-B487-3353698EF82E`，bundle `cn.neu.portal.desktop`，PID12904在8秒观察窗口前后相同。启动截图SHA-256为`331502d4b75c8f47f46a1bf963c8a29cca79405e1832a263542f16c1d0d9748d`，下载后人工检查确认主界面、中文和底栏渲染。该测试没有执行真实校园认证或其他业务，也不代表该次全部CI成功（Android上述编译问题仍在该旧提交）。
 
+## Android系统HTTP策略反例与修复
+
+旧release配置全局禁止明文，抵消了导航层对旧校园HTTP服务的允许。用本机原安装APK（SHA-256 `EA3BF8CB...2345CC7`）执行新增`NetworkPolicyTest`，实际观察到`jwxt.neu.edu.cn`被`NetworkSecurityPolicy`拒绝。新主Manifest引用`network_security_config.xml`，debug/release共用：默认拒绝明文，明确允许现有目录根域及8个旧IP，认证域及其子域明确拒绝明文；端口仍由导航allowlist独立限制。保留默认系统证书信任，不添加自签名证书或证书验证豁免。
+
+新APK上的仪器测试通过16个旧目录host、7个禁止host和3个本地asset/dev host策略查询。release合并Manifest确认也引用该策略；未以debug运行宣称release安装通过。新增仪器APK只重用Tauri已完成的应用编译，单独Gradle打包时排除Rust聚合构建任务，避免在Tauri options server结束后错误触发所有ABI构建；没有跳过前一步生产APK构建。
+
+`tools/run-mobile-smoke.sh`现先安装并执行该系统策略测试，匹配`OK (1 test)`才继续fixture/公开HTTPS。本机完整脚本exit0、仪器APK构建exit0；安装后base.apk哈希与上文新产物一致。日志位于`outputs/mobile-network-policy-before.log`、`mobile-network-policy.log`、`network-policy-full-smoke.log`，源码统计随新增测试更新。
+
 ## 范围限制
 
-这些结果不证明真实校园认证、持久化续期、所有浏览器控件/权限、新窗口、真实手机/iOS运行、发行签名安装升级，亦不证明全应用100倍、整库减半或所有隐式不变量已证明。
+这些结果不证明真实校园认证、持久化续期、所有浏览器控件/权限、新窗口、真实手机、iOS完整业务、发行签名安装升级，亦不证明全应用100倍、整库减半或所有隐式不变量已证明。

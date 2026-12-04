@@ -19,6 +19,12 @@ on:
 permissions:
   contents: read
 
+# Push and PR events for the same branch share work rather than downloading the
+# Android/iOS toolchains and Maven dependencies twice for each commit.
+concurrency:
+  group: tauri-parity-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   account-cache-proof:
     runs-on: ubuntu-latest
@@ -68,6 +74,11 @@ jobs:
       - name: Build embedded Android app
         working-directory: prototypes/tauri
         run: npm run tauri -- android build --debug --target x86_64 --apk
+      - name: Build Android policy instrumentation
+        working-directory: prototypes/tauri/src-tauri/gen/android
+        # The production APK was built by Tauri above; instrumentation packaging
+        # must reuse it rather than invoke Rust outside Tauri's options server.
+        run: ./gradlew :app:assembleUniversalDebugAndroidTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug --console=plain
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - name: Native WebView regressions with intercepted fixtures
@@ -90,6 +101,7 @@ jobs:
           path: |
             prototypes/tauri/outputs/mobile-native-smoke.*
             prototypes/tauri/outputs/mobile-network-smoke.*
+            prototypes/tauri/outputs/mobile-network-policy.log
             prototypes/tauri/outputs/mobile-native-controls.xml
             prototypes/tauri/outputs/mobile-apk.sha256
             prototypes/tauri/outputs/mobile-webview-version.json

@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "734d6f80f4ea1516a26c3aaa92657b27b90d165d",
+  "headAtMeasurement": "8a2ae993c3124b3e00e77841e15cef6e946ae2ac",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -533,9 +533,9 @@
   "current": {
     "ref": "working-tree",
     "repository": {
-      "files": 135,
-      "rawLines": 34378,
-      "bytes": 1434857
+      "files": 136,
+      "rawLines": 34412,
+      "bytes": 1436851
     },
     "flutterLib": {
       "files": 35,
@@ -543,9 +543,9 @@
       "bytes": 526367
     },
     "tauriClientWithNativeAndTools": {
-      "files": 52,
-      "rawLines": 12850,
-      "bytes": 636386
+      "files": 53,
+      "rawLines": 12884,
+      "bytes": 638380
     },
     "files": [
       {
@@ -881,8 +881,14 @@
       {
         "path": "prototypes/tauri/src-tauri/gen/android/app/build.gradle.kts",
         "lines": 102,
-        "bytes": 3552,
-        "sha256": "25f8bb6433aa3a7d35409e4753438535c452767592df666b5538d98325f80b38"
+        "bytes": 3561,
+        "sha256": "f07fc42e4099c1f65f25d00d6c96daf6cc45c0f01067e6f31440df17d14f3498"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/NetworkPolicyTest.kt",
+        "lines": 29,
+        "bytes": 1529,
+        "sha256": "8c84fb85a597333ad6367f24d3dda4938ac38edea7f0c895f773aad8f373a24c"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/MainActivity.kt",
@@ -1114,9 +1120,9 @@
       },
       {
         "path": "prototypes/tauri/tools/run-mobile-smoke.sh",
-        "lines": 27,
-        "bytes": 1348,
-        "sha256": "772e5dec003b2f25e674087fbb6cb2b40ee139b589dbe4f454826ce6469cd97b"
+        "lines": 32,
+        "bytes": 1804,
+        "sha256": "2ccfa6864ba35b59d19273bf3e6005d117b68168edeee0388f1928004a824aff"
       },
       {
         "path": "prototypes/tauri/tools/smoke-mobile-network.cjs",
@@ -1360,6 +1366,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7107738243344115,
+  "repositoryReductionFraction": -0.7124657875093308,
   "halfRepositoryAchieved": false
 }

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Tauri's local asset origin and explicit development loopback. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>tauri.localhost</domain>
+        <domain>localhost</domain>
+        <domain>127.0.0.1</domain>
+    </domain-config>
+    <!-- The service navigation allowlist independently checks exact ports. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">neu.edu.cn</domain>
+        <domain includeSubdomains="true">icourse163.org</domain>
+        <domain includeSubdomains="true">chaoxing.com</domain>
+        <domain includeSubdomains="true">moe.gov.cn</domain>
+        <domain includeSubdomains="true">most.gov.cn</domain>
+        <domain includeSubdomains="true">nsfc.gov.cn</domain>
+        <domain includeSubdomains="true">scholar.edu.cn</domain>
+        <domain>210.30.206.130</domain>
+        <domain>219.216.96.91</domain>
+        <domain>210.30.202.96</domain>
+        <domain>219.216.96.64</domain>
+        <domain>210.30.202.99</domain>
+        <domain>210.30.206.223</domain>
+        <domain>219.216.96.4</domain>
+        <domain>210.30.200.57</domain>
+        <domain-config cleartextTrafficPermitted="false">
+            <domain includeSubdomains="true">pass.neu.edu.cn</domain>
+            <domain includeSubdomains="true">personal.neu.edu.cn</domain>
+            <domain includeSubdomains="true">webvpn.neu.edu.cn</domain>
+        </domain-config>
+    </domain-config>
+</network-security-config>
