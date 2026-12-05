@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.WebView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import java.net.URI
 
 /** One visible, same-origin request at a time; approvals never survive a document change. */
@@ -17,6 +20,19 @@ internal class BrowserPermissions(
   private var pending: Any? = null
   private var prompt: AlertDialog? = null
   private var reject: (() -> Unit)? = null
+  private val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+  private val observer = LifecycleEventObserver { _, event ->
+    // A Dialog remains isShowing when its Activity leaves the foreground.
+    // onPause alone is insufficient: Android's own permission prompt pauses us.
+    if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) cancel()
+  }
+
+  init { lifecycle?.addObserver(observer) }
+
+  fun dispose() {
+    cancel()
+    lifecycle?.removeObserver(observer)
+  }
 
   fun cancel(request: Any? = null) {
     if (request != null && pending !== request) return
@@ -73,7 +89,9 @@ internal class BrowserPermissions(
   private fun ask(view: WebView, origin: String, token: Any, capability: String, permissions: List<String>,
                   visible: () -> Boolean, denied: () -> Unit, approved: () -> Unit) {
     val site = secureOrigin(origin)
-    fun current() = visible() && site != null && secureOrigin(view.url ?: "") == site && !activity.isFinishing && !activity.isDestroyed
+    fun current() = visible() && site != null && secureOrigin(view.url ?: "") == site &&
+      !activity.isFinishing && !activity.isDestroyed &&
+      (lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false)
     if (pending != null || !current()) { denied(); return }
     pending = token
     reject = denied

@@ -152,6 +152,8 @@ jobs:
             prototypes/tauri/outputs/mobile-browser-recovery.log
             prototypes/tauri/outputs/mobile-browser-permission.log
             prototypes/tauri/outputs/mobile-crash.log
+            prototypes/tauri/outputs/mobile-full-logcat.log
+            prototypes/tauri/outputs/mobile-lifecycle-*
             prototypes/tauri/outputs/mobile-browser-trace.log
             prototypes/tauri/outputs/mobile-native-controls.xml
             prototypes/tauri/outputs/mobile-apk.sha256

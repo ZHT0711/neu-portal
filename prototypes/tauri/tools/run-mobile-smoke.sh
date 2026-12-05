@@ -8,6 +8,7 @@ mkdir -p outputs
 # Preserve native crash evidence even when instrumentation dies before assertions.
 capture_native_logs() {
   "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -b crash > outputs/mobile-crash.log 2>&1 || true
+  "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -b all -v threadtime > outputs/mobile-full-logcat.log 2>&1 || true
   "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -v threadtime -s NEU_BROWSER_RECOVERY:I NEU_BROWSER_PERMISSION:I AndroidRuntime:E libc:F DEBUG:F > outputs/mobile-browser-trace.log 2>&1 || true
 }
 trap capture_native_logs EXIT
@@ -44,3 +45,6 @@ done
 node tools/smoke-mobile.cjs | tee outputs/mobile-native-smoke.log
 # Separately exercise Rust's TLS client; WebView routes cannot cover it.
 node tools/smoke-mobile-network.cjs | tee outputs/mobile-network-smoke.log
+# Separate normal app processes from instrumentation/UiAutomator teardown logs.
+# The earlier crash evidence remains intact and is uploaded even if this fails.
+node tools/smoke-mobile-lifecycle.cjs | tee outputs/mobile-lifecycle-smoke.log

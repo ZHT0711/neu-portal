@@ -82,7 +82,7 @@ class BrowserPermissionTest {
   }
 
   private fun release(fixture: Fixture) = onMain {
-    fixture.broker.cancel()
+    fixture.broker.dispose()
     (fixture.view.parent as? ViewGroup)?.removeView(fixture.view)
     fixture.dialog.dismiss()
     fixture.view.destroy()
@@ -162,6 +162,19 @@ class BrowserPermissionTest {
       assertEquals("late approval cannot reach a hidden/replaced view", "denied", onMain { hidden.outcome })
       val invisible = request(visible = { false })
       assertEquals("hidden views cannot prompt", "denied", onMain { invisible.outcome })
+
+      val backgrounded = request()
+      assertNull(onMain { backgrounded.outcome })
+      scenario!!.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+      awaitUi("stopping the host revokes a request even while its Dialog isShowing") { backgrounded.outcome == "denied" }
+      val whileStopped = request()
+      assertEquals("stopped hosts cannot prompt", "denied", onMain { whileStopped.outcome })
+      scenario!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+      assertEquals("resuming does not revive the canceled request", "denied", onMain { backgrounded.outcome })
+      val afterResume = request()
+      click("允许")
+      assertEquals("a new foreground request still works", "granted", onMain { afterResume.outcome })
+      android.util.Log.i("NEU_BROWSER_PERMISSION", "host stop revokes pending permission; background rejected; fresh foreground request passed")
 
       var location: Boolean? = null
       var retained: Boolean? = null
