@@ -32,6 +32,7 @@ class _SchedulePageState extends State<SchedulePage> {
   final _loadingWeeks = <String>{};
   String? _failedWeek;
   int? _accountGeneration;
+  bool _active = false;
 
   DateTime get _weekStart => _anchorWeekStart.add(Duration(days: 7 * _offset));
   int get _weekNumber => _anchorWeekNumber + _offset;
@@ -58,17 +59,24 @@ class _SchedulePageState extends State<SchedulePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final state = AppScope.of(context);
+    final active = TickerMode.valuesOf(context).enabled;
     final generation = state.dataGeneration;
-    if (_accountGeneration == generation) return;
-    _accountGeneration = generation;
-    if (state.mode == SessionMode.live) {
-      _offset = _currentWeekOffset(DateTime.now());
+    final accountChanged = _accountGeneration != generation;
+    final becameActive = active && !_active;
+    _active = active;
+    if (accountChanged) {
+      _accountGeneration = generation;
+      if (state.mode == SessionMode.live) {
+        _offset = _currentWeekOffset(DateTime.now());
+      }
+      _loadingWeeks.clear();
+      _failedWeek = null;
     }
-    _loadingWeeks.clear();
-    _failedWeek = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _maybeFetch();
-    });
+    if (active && (accountChanged || becameActive)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeFetch();
+      });
+    }
   }
 
   @override
@@ -80,7 +88,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   Future<void> _maybeFetch() async {
     final s = AppScope.of(context);
-    if (s.mode != SessionMode.live) return;
+    if (!TickerMode.valuesOf(context).enabled || s.mode != SessionMode.live) return;
     final start = _weekStart;
     final key = Semester.iso(start);
     if (s.cachedWeek(start) != null || !_loadingWeeks.add(key)) return;

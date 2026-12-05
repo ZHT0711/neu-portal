@@ -110,7 +110,7 @@ void main() {
   });
 
   for (final campus in [true, false]) {
-    testWidgets('web login selects ${campus ? 'direct' : 'VPN'} CAS service', (
+    testWidgets('web login uses public CAS on ${campus ? 'campus' : 'cellular'}', (
       tester,
     ) async {
       final previous = WebViewPlatform.instance;
@@ -145,7 +145,7 @@ void main() {
         expect(login.scheme, 'https');
         expect(
           login.queryParameters['service'],
-          campus ? kPortalBase : WebVPN.casService,
+          kPortalBase,
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -194,6 +194,45 @@ void main() {
       }
     },
   );
+
+  testWidgets('password sessions reach WebView with full cookie metadata', (tester) async {
+    const channel = MethodChannel('neu.portal/session_cookies');
+    final nativeWrites = <Map>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'restore') nativeWrites.addAll((call.arguments as List).cast<Map>());
+      return null;
+    });
+    final previous = WebViewPlatform.instance;
+    final fake = _FakeWebPlatform();
+    WebViewPlatform.instance = fake;
+    final client = PortalClient(httpClient: MockClient((_) async =>
+        throw StateError('public portal must not probe internal hosts')))
+      ..cookies.absorbRaw(Uri.parse('https://pass.neu.edu.cn/tpass/login'),
+          'CASTGC=example; Path=/tpass; Secure; HttpOnly; '
+          'Expires=Wed, 01 Jan 2031 00:00:00 GMT');
+    final state = AppState.withClient(client)..mode = SessionMode.live;
+    try {
+      await tester.pumpWidget(AppScope(state: state, child: const MaterialApp(
+        home: WebViewPage(title: '门户', url: kPortalBase),
+      )));
+      await tester.pumpAndSettle();
+      expect(fake.controller!.requests.single.toString(), kPortalBase);
+      expect(fake.writtenCookies, isEmpty);
+      expect(nativeWrites, hasLength(1));
+      expect(nativeWrites.single['path'], '/tpass');
+      expect(nativeWrites.single['hostOnly'], isTrue);
+      expect(nativeWrites.single['secure'], isTrue);
+      expect(nativeWrites.single['httpOnly'], isTrue);
+      expect(nativeWrites.single['expires'], DateTime.utc(2031).millisecondsSinceEpoch);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+      if (previous != null) WebViewPlatform.instance = previous;
+      state.dispose();
+    }
+  });
 
   testWidgets('gateway login visits the portal and waits for populated profile', (
     tester,

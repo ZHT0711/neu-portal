@@ -1,0 +1,42 @@
+[package]
+name = "neu-portal-tauri"
+version = "0.1.0"
+description = "A local-first NEU campus services mobile client"
+authors = ["NEU Portal"]
+edition = "2021"
+
+[lib]
+name = "neu_portal_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+tauri-utils = { version = "2", features = ["build-2"] }
+
+[dependencies]
+aes = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+rand = "0.8"
+regex = "1"
+rsa = "0.9"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+cookie = "0.18"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+url = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+rustls-platform-verifier = "0.7.1"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+windows = "0.62.2"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
