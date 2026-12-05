@@ -632,8 +632,18 @@ const { chromium } = require('playwright');
     await islandPage.locator('select[data-setting="theme"]').selectOption('light');
     await island.getByRole('button', { name: '首页', exact: true }).click();
     // Inject an inset because headless Chromium has no physical home indicator.
-    await islandPage.evaluate(() => document.documentElement.style.setProperty('--nav-safe-bottom', '34px'));
-    assert.ok(await island.evaluate(nav => innerHeight - nav.getBoundingClientRect().bottom >= 45), 'home indicator inset lifts the island');
+    await islandPage.evaluate(async () => {
+      document.documentElement.style.setProperty('--nav-safe-bottom', '34px');
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const safeAreaLayout = await island.evaluate(nav => ({
+      bottom: innerHeight - nav.getBoundingClientRect().bottom, viewport: innerHeight, rect: nav.getBoundingClientRect().toJSON(),
+      inset: getComputedStyle(nav).getPropertyValue('--nav-safe-bottom'), cssBottom: getComputedStyle(nav).bottom,
+      zoom: getComputedStyle(document.body).zoom, textScale: document.documentElement.dataset.textScale,
+    }));
+    console.log('ISLAND_SAFE_AREA', JSON.stringify(safeAreaLayout));
+    await islandPage.screenshot({ path: path.join(output, 'island-safe-area-before-scroll.png') });
+    assert.ok(safeAreaLayout.bottom >= 45, `home indicator inset lifts the island: ${JSON.stringify(safeAreaLayout)}`);
     await islandPage.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     const footerBottom = await islandPage.locator('.app-footer').evaluate(footer => footer.getBoundingClientRect().bottom);
     const insetIsland = await island.boundingBox();
