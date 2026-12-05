@@ -29,7 +29,7 @@
     ".tsx"
   ],
   "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
-  "headAtMeasurement": "7298d7d2e066d3f1470cbf7b767362dfde4b4cfc",
+  "headAtMeasurement": "e4f64e67ebd5c9203c12e0aaf9fa7e2cefa74322",
   "baseline": {
     "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
     "repository": {
@@ -533,9 +533,9 @@
   "current": {
     "ref": "working-tree",
     "repository": {
-      "files": 136,
-      "rawLines": 35784,
-      "bytes": 1524322
+      "files": 138,
+      "rawLines": 36163,
+      "bytes": 1543671
     },
     "flutterLib": {
       "files": 35,
@@ -543,9 +543,9 @@
       "bytes": 526367
     },
     "tauriClientWithNativeAndTools": {
-      "files": 53,
-      "rawLines": 14256,
-      "bytes": 725851
+      "files": 55,
+      "rawLines": 14635,
+      "bytes": 745200
     },
     "files": [
       {
@@ -885,6 +885,12 @@
         "sha256": "f07fc42e4099c1f65f25d00d6c96daf6cc45c0f01067e6f31440df17d14f3498"
       },
       {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/BrowserPermissionTest.kt",
+        "lines": 177,
+        "bytes": 8928,
+        "sha256": "465a039e40d93143ac338d9f6622320149aaa247d5ba87d8ffcaec967f3b3473"
+      },
+      {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/BrowserRecoveryTest.kt",
         "lines": 152,
         "bytes": 8306,
@@ -897,16 +903,22 @@
         "sha256": "8c84fb85a597333ad6367f24d3dda4938ac38edea7f0c895f773aad8f373a24c"
       },
       {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/BrowserPermissions.kt",
+        "lines": 106,
+        "bytes": 4541,
+        "sha256": "b0232c95d9d0efd53f95fbaefefba50f30d55e9563f86bcc62ff0d45ffd87596"
+      },
+      {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/MainActivity.kt",
-        "lines": 11,
-        "bytes": 272,
-        "sha256": "972295d60a6dad50c60404a8705f9da27197450d316cd9f1d5e1232271eeb713"
+        "lines": 27,
+        "bytes": 1077,
+        "sha256": "7913ac7e8e7437ef3c53052817b5277d8d6d02c254a508d593a187bf06828b61"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/SessionCookiesPlugin.kt",
-        "lines": 677,
-        "bytes": 28452,
-        "sha256": "694f85e40a6d24134ff2ed918444364e2bc1da782e9b197d0851af901f3e58db"
+        "lines": 701,
+        "bytes": 30216,
+        "sha256": "541ab03685dc76ac065d48a2039cbf9e42b6805388a3063ed5dd33a038cc7ca3"
       },
       {
         "path": "prototypes/tauri/src-tauri/gen/android/build.gradle.kts",
@@ -952,9 +964,9 @@
       },
       {
         "path": "prototypes/tauri/src-tauri/ios/Sources/SessionCookiesPlugin.swift",
-        "lines": 613,
-        "bytes": 27912,
-        "sha256": "5dd62ae067ad5e9ba1179047f43f66031cca44655fff7cba4a3905639b60acbf"
+        "lines": 645,
+        "bytes": 29572,
+        "sha256": "d7cca26477fa2f77f8fa3fa310e1a0306215263b67faa4cc5e673001a8be4b8d"
       },
       {
         "path": "prototypes/tauri/src-tauri/src/android_tls.rs",
@@ -1132,9 +1144,9 @@
       },
       {
         "path": "prototypes/tauri/tools/run-mobile-smoke.sh",
-        "lines": 42,
-        "bytes": 2512,
-        "sha256": "44b391008ecb2cad57ea24101202644815fb03aac2528c270493f2bf6e9e0c7f"
+        "lines": 46,
+        "bytes": 2835,
+        "sha256": "8fd1e74af1e41adc7fe22eebf7b3a230b43c92f05fa2a23f74a932fe4495fb53"
       },
       {
         "path": "prototypes/tauri/tools/smoke-mobile-network.cjs",
@@ -1144,9 +1156,9 @@
       },
       {
         "path": "prototypes/tauri/tools/smoke-mobile.cjs",
-        "lines": 314,
-        "bytes": 21087,
-        "sha256": "ac77f35f2f64f9b9730ba8decc1748e92a456ca6bfe695011e6b4cf887087f3b"
+        "lines": 334,
+        "bytes": 22415,
+        "sha256": "140126f3c4e3664155b11586aa74678e80689b58eb59d4a25fe85dedd0e00a97"
       },
       {
         "path": "prototypes/tauri/tools/smoke-ui.cjs",
@@ -1366,6 +1378,6 @@
       }
     ]
   },
-  "repositoryReductionFraction": -0.7807414779795969,
+  "repositoryReductionFraction": -0.7996018910176661,
   "halfRepositoryAchieved": false
 }

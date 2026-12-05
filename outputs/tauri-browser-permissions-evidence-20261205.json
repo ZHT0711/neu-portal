@@ -1,0 +1,201 @@
+{
+  "passed": true,
+  "sourceCommit": "e4f64e67ebd5c9203c12e0aaf9fa7e2cefa74322",
+  "ciRunId": 47492134230,
+  "ciUrl": "https://github.com/ZHT0711/neu-portal/actions/runs/47492134230",
+  "jobs": [
+    {
+      "name": "account-cache-proof",
+      "conclusion": "success"
+    },
+    {
+      "name": "android-webview",
+      "conclusion": "success"
+    },
+    {
+      "name": "mobile-frontend",
+      "conclusion": "success"
+    },
+    {
+      "name": "ios-simulator-build",
+      "conclusion": "success"
+    }
+  ],
+  "android": {
+    "sdk": "36",
+    "webview": "133.0.6943.137",
+    "apkSha256": "33fde086cd325f43eedd995432684cfdc96f98bf76b31b60d2bfa68b0b071214",
+    "permissionInstrumentation": true,
+    "systemMicrophoneRefusal": true,
+    "realWebViewCameraAndLocationRefusal": true,
+    "nativeSmoke": true,
+    "publicRustHttps": true
+  },
+  "ios": {
+    "domReadyAttempt": 5,
+    "observationSeconds": 63,
+    "screenshotSha256": "8bf3148998a37f6208e3017589e35d9b076cd13135eadfa8bda402ba82bb0793",
+    "startupPassed": true,
+    "screenshotVisuallyReviewed": true,
+    "permissionInteractionTested": false
+  },
+  "source": {
+    "files": 138,
+    "rawLines": 36163,
+    "bytes": 1543671
+  },
+  "halfRepositoryAchieved": false,
+  "limitations": [
+    "Synthetic Android fixtures; no real campus account or business validation",
+    "iOS compile/startup/metadata only; permission interaction not tested",
+    "Physical devices, signing/install upgrade, complete migration and 100x not verified",
+    "FORTIFY destroyed-mutex messages remain after instrumentation success during target-process teardown; subsequent fresh launch and full smoke passed; no crash-free exit claim"
+  ],
+  "evidenceFiles": [
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-apk.sha256",
+      "bytes": 150,
+      "sha256": "15077e5ed032ebcd1ad3a5094c1f23202d03b855b82e8849b11bd7fd41b4281a"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-browser-permission.log",
+      "bytes": 774,
+      "sha256": "399eecf5c420d4985482fc1df5cc3921fefb2ec820069a137054deb2c5279aca"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-browser-recovery.log",
+      "bytes": 820,
+      "sha256": "a6ae67db1403afbc009809848ab31e098cc07a29f44c572f3b33f352226e3f6b"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-browser-trace.log",
+      "bytes": 2338,
+      "sha256": "d7be8f9dcfd9e42af3f1b0236204cd2459125f73e773c9e21f71ab405dd4533f"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-crash.log",
+      "bytes": 261,
+      "sha256": "1d4ae879d260fe04c2e017b341d38c6ada7397effcd6adb0b374a1781479ee66"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-native-controls.xml",
+      "bytes": 3409,
+      "sha256": "c6799ebd6cf063f6700016c1a77254cc925bc32b4d1a91dea2a28da98be35370"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-native-smoke.json",
+      "bytes": 2752,
+      "sha256": "43ca4d215e4ed7aa3697be18ec4b8c0e4f5ca1a939cd63d94fa7aa355797ba1d"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-native-smoke.log",
+      "bytes": 2497,
+      "sha256": "c7d846b8988d2a32e8add050db908e3316cbea845ef72c637f618fa2574ee11e"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-network-policy.log",
+      "bytes": 815,
+      "sha256": "67bbc35af87862a94a5f15c9b8c89856741def6c42a624988c5f89d94cacc4d6"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-network-smoke.json",
+      "bytes": 217,
+      "sha256": "6674d4e4144c17b18008afd7e2c71cedde5e4e3a2324353a51c69c3f46b97078"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-network-smoke.log",
+      "bytes": 197,
+      "sha256": "f7f0358af7b7df0673beb466ac18281aff1bb688449246b52b6cbfe6965fa0e7"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/android/mobile-webview-version.json",
+      "bytes": 489,
+      "sha256": "6bbdb9f883f7b5e2ce76ec3f633ae24dcf45f5f5d6321e70ab3d040e6415ab89"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/home.png",
+      "bytes": 379704,
+      "sha256": "c5685e971928bd44a8aba648bca81babc4fcd8dc2a09fe98d2fd6bddd5bc5106"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/mobile.png",
+      "bytes": 127641,
+      "sha256": "92fcdfe042e1dc4a9e02a908bdc04bff3f9178eb104d20989063aa7d82f3b8e9"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/schedule-conflicts-390.png",
+      "bytes": 60957,
+      "sha256": "61008e015fbf5b5dd5398262fdbb683a7d1f2b62f592779c2f761ab4d953c23d"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/schedule-details-1280.png",
+      "bytes": 102119,
+      "sha256": "295b4cbd9417cce03a2ae62381fc22074b00ac9524fbdd3076ceaa975ff52898"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/services.png",
+      "bytes": 209129,
+      "sha256": "6b65dcf2690bf5b9d11758a2ae81654d4d7b09fd4ee211f7aa582c2785a2f549"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/frontend/ui-smoke.json",
+      "bytes": 1737,
+      "sha256": "2d1b8fe036f087464b060a40a02d39a0ed6189ad9ee4f6793ca99c3156aba3e7"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-device-types.json",
+      "bytes": 61947,
+      "sha256": "70376c78091566520db3fa3b1b868e122223a65056b552f1db9ae50753d7dd20"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-devices.json",
+      "bytes": 32912,
+      "sha256": "9a9b811d842221eb925a24bff9ce086244dc7fe002c79993147874f3e4394a9a"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-first-launch.log",
+      "bytes": 29,
+      "sha256": "cfdf8ee8749ee6b6834db63771f91ee6e5589ba669af77e3983eaf48b22c6cd9"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-frontend.json",
+      "bytes": 132,
+      "sha256": "30a75904cb1c2b3d3282dec7588ac1fc1bddabb01169708d7bc747e950e9b84f"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-image-check.json",
+      "bytes": 278,
+      "sha256": "f21c304957dc499c0e587c305c87ae279faa8c502c38fc86ee6a355f631b30ae"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-runtime-smoke.json",
+      "bytes": 909,
+      "sha256": "5877313f24ce1f8e06fb012e99bc5b84b1b974ce95d8e8d8c592a81e19a75cfd"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-second-launch.log",
+      "bytes": 29,
+      "sha256": "cfdf8ee8749ee6b6834db63771f91ee6e5589ba669af77e3983eaf48b22c6cd9"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-startup.png",
+      "bytes": 1248123,
+      "sha256": "8bf3148998a37f6208e3017589e35d9b076cd13135eadfa8bda402ba82bb0793"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-web-policy.json",
+      "bytes": 554,
+      "sha256": "fc85c3887b6f198fb5416e36aa06fcd2bec23e4559ec2cf62bf6b285f946b4e3"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/ios/ios-webkit.log",
+      "bytes": 102562,
+      "sha256": "1181c4407096244f9067322071235aa04e93eaea0c9529801508830d4d779aa0"
+    },
+    {
+      "path": "prototypes/tauri/outputs/ci-browser-permissions-final/run.json",
+      "bytes": 10365,
+      "sha256": "80de864a74dd95df7a0150be90301b3d6c3831b8da5efd7b1e787636fdac8c7e"
+    }
+  ]
+}

@@ -8,9 +8,9 @@
 
 ---
 
-## Tauri Windows 原型
+## Tauri Android / iOS 客户端
 
-独立子工程位于 [prototypes/tauri](prototypes/tauri/README.md)，包含 59 项离线服务目录、官方 CAS 认证窗口、加密会话保存和受限服务窗口。进入该目录运行 `npm ci`、`npm run tauri -- dev`；生成 EXE 使用 `npm run tauri -- build --no-bundle`。当前为 Windows 原型，课表/成绩完整迁移、移动端与真实账号端到端验证见子工程说明。
+当前开发版本位于 [prototypes/tauri](prototypes/tauri/README.md)，仅维护 Android 和 iOS。已接入门户首页、课表、服务、成绩、校园卡、学习任务、加密会话与原生服务浏览器；完整迁移验收见 [功能清单](outputs/tauri-parity-requirements.md)。编译与测试统一通过 [Tauri CI](.github/workflows/tauri-parity.yml) 执行。Windows 历史版本保存在远程归档分支，以下 Flutter 说明保留为迁移参考。
 
 本轮 Flutter 登录保持、选路与性能修复的验证记录见 [2026-12-02 修复记录](outputs/login-performance-20261202.md)。
 
