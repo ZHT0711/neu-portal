@@ -22,6 +22,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BrowserPermissionTest {
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
+  private companion object {
+    var scenario: ActivityScenario<MainActivity>? = null
+  }
 
   private fun <T> onMain(action: () -> T): T {
     val result = AtomicReference<T>()
@@ -62,18 +65,28 @@ class BrowserPermissionTest {
 
   private fun fixture(): Fixture {
     lateinit var fixture: Fixture
-    ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
+    val active = scenario ?: ActivityScenario.launch(MainActivity::class.java).also { scenario = it }
+    active.onActivity { activity ->
       val view = WebView(activity)
       val dialog = Dialog(activity).apply { setContentView(view); show() }
       val broker = BrowserPermissions(activity) { Uri.parse(it).host == "jwxt.neu.edu.cn" }
       fixture = Fixture(view, dialog, broker)
-      view.loadDataWithBaseURL("https://jwxt.neu.edu.cn/fixture", "<title>Permission fixture</title>", "text/html", "utf-8", null)
+      view.webViewClient = object : android.webkit.WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
+          android.webkit.WebResourceResponse("text/html", "utf-8", java.io.ByteArrayInputStream("<title>Permission fixture</title>".toByteArray()))
+      }
+      view.loadUrl("https://jwxt.neu.edu.cn/fixture")
     }
     awaitUi("secure fixture committed without accessing the network") { fixture.view.url == "https://jwxt.neu.edu.cn/fixture" && fixture.view.progress == 100 }
     return fixture
   }
 
-  private fun release(fixture: Fixture) = onMain { fixture.broker.cancel(); fixture.dialog.dismiss(); fixture.view.destroy() }
+  private fun release(fixture: Fixture) = onMain {
+    fixture.broker.cancel()
+    (fixture.view.parent as? ViewGroup)?.removeView(fixture.view)
+    fixture.dialog.dismiss()
+    fixture.view.destroy()
+  }
 
   @Test fun systemRefusalReturnsToTheOriginalRequest() {
     val automation = instrumentation.uiAutomation
