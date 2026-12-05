@@ -607,8 +607,7 @@ const { chromium } = require('playwright');
     const retainedIsland = await island.elementHandle();
     for (const [tab, title] of [['日程', '课程日历'], ['服务', '校园服务'], ['学习', '学习任务'], ['更多', '更多工具'], ['首页', '一站抵达，校园日常']]) {
       await island.getByRole('button', { name: tab, exact: true }).click();
-      // Home's editorial heading can wrap; other tabs have exact page titles.
-      if (tab === '首页') await islandPage.getByRole('heading', { name: /一站抵达/ }).waitFor();
+      if (tab === '首页') await islandPage.locator('.welcome-hero h1').waitFor();
       else await islandPage.getByRole('heading', { name: title, exact: true }).waitFor();
       assert.equal(await island.locator('[aria-current="page"]').count(), 1);
       assert.equal(await island.locator('[aria-current="page"] .nav-label').innerText(), tab);
