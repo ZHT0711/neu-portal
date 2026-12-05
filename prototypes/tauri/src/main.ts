@@ -372,9 +372,36 @@ function renderHeader(): HTMLElement {
   const demo = button(state.mode === 'demo' ? '退出示例' : '离线示例', 'toggle-demo', 'demo-toggle'); demo.setAttribute('aria-pressed', String(state.mode === 'demo')); tools.append(theme, demo); top.append(crumb, tools); return top;
 }
 function pageTitle(): string { return ({ home: '今日总览', schedule: '课程日历', services: '校园服务', learning: '学习任务', grades: '成绩记录', card: '校园卡', settings: '账户设置', more: '更多工具' } as const)[state.page]; }
+function mobileNavIcon(page: Page): SVGSVGElement {
+  const paths: Partial<Record<Page, string[]>> = {
+    home: ['m3 10 9-7 9 7', 'M5 9v11h5v-6h4v6h5V9'],
+    schedule: ['M8 3v4m8-4v4', 'M4 10h16', 'M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z', 'M8 14h2m4 0h2m-8 3h2'],
+    services: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
+    learning: ['M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1Z', 'M12 6v14'],
+    more: ['M5 11h.01M12 11h.01M19 11h.01'],
+  };
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': page === 'more' ? '4' : '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) icon.setAttribute(key, value);
+  for (const d of paths[page] ?? []) { const path = document.createElementNS(icon.namespaceURI, 'path'); path.setAttribute('d', d); icon.append(path); }
+  return icon;
+}
 function renderMobileNav(): HTMLElement {
-  const nav = el('nav', 'mobile-nav'); nav.setAttribute('aria-label', '移动端主导航');
-  for (const [name, page, glyph] of [['首页', 'home', '⌂'], ['日程', 'schedule', '▦'], ['服务', 'services', '◫'], ['学习', 'learning', '↗'], ['更多', 'more', '•••']] as const) nav.append(navItem(name, page, glyph, true));
+  // Keep the island between renders so its selected capsule can slide between tabs.
+  const nav = app.querySelector<HTMLElement>('.mobile-nav') ?? el('nav', 'mobile-nav');
+  nav.setAttribute('aria-label', '移动端主导航');
+  if (!nav.childElementCount) {
+    for (const [name, page] of [['首页', 'home'], ['日程', 'schedule'], ['服务', 'services'], ['学习', 'learning'], ['更多', 'more']] as const) {
+      const item = navItem(name, page, '', true); item.querySelector('.nav-icon')!.replaceChildren(mobileNavIcon(page)); nav.append(item);
+    }
+  }
+  let selected = 0;
+  for (const [index, item] of Array.from(nav.children).entries()) {
+    const page = (item as HTMLElement).dataset.action?.slice(3);
+    const active = state.page === page || (page === 'more' && ['grades', 'card', 'settings'].includes(state.page));
+    item.classList.toggle('active', active); item.setAttribute('aria-current', active ? 'page' : 'false');
+    if (active) selected = index;
+  }
+  nav.style.setProperty('--nav-index', String(selected));
   return nav;
 }
 function renderNotice(): HTMLElement | null {

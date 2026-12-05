@@ -581,6 +581,66 @@ const { chromium } = require('playwright');
     assert.ok(await stalePage.getByText('本机保留的上次成功课表仍显示在下方。').count(), 'schedule page labels and retains cached content after refresh failure');
     await stalePage.close(); await staleContext.close();
 
+    // A fresh mobile profile keeps visual checks independent of the preferences above.
+    const islandContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+    const islandPage = await islandContext.newPage();
+    islandPage.on('pageerror', error => errors.push(error.message));
+    await islandPage.goto(base, { waitUntil: 'networkidle' });
+    await islandPage.locator('[data-action="toggle-demo"]').click();
+    const island = islandPage.getByRole('navigation', { name: '移动端主导航', exact: true });
+    const islandLayouts = [];
+    for (const width of [320, 390, 700, 850]) {
+      await islandPage.setViewportSize({ width, height: 844 });
+      const layout = await island.evaluate(nav => {
+        const box = nav.getBoundingClientRect();
+        return { left: box.left, right: box.right, bottom: innerHeight - box.bottom, width: box.width, height: box.height,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          targets: Array.from(nav.querySelectorAll('button')).map(item => { const b = item.getBoundingClientRect(); return { width: b.width, height: b.height }; }) };
+      });
+      assert.ok(!layout.overflow && layout.left >= 11 && layout.right <= width - 11, `island floats inside ${width}px screen`);
+      assert.ok(layout.width <= 421 && layout.bottom >= 11, `island stays compact and clear of screen edge at ${width}px`);
+      assert.ok(layout.targets.length === 5 && layout.targets.every(box => box.width >= 44 && box.height >= 44), 'all five navigation targets remain touch sized');
+      islandLayouts.push({ viewport: width, ...layout });
+    }
+    await islandPage.setViewportSize({ width: 390, height: 844 });
+    await islandPage.screenshot({ path: path.join(output, 'island-light.png') });
+    const retainedIsland = await island.elementHandle();
+    for (const [tab, title] of [['日程', '课程日历'], ['服务', '校园服务'], ['学习', '学习任务'], ['更多', '更多工具'], ['首页', '一站抵达，校园日常']]) {
+      await island.getByRole('button', { name: tab, exact: true }).click();
+      // Home's editorial heading can wrap; other tabs have exact page titles.
+      if (tab === '首页') await islandPage.getByRole('heading', { name: /一站抵达/ }).waitFor();
+      else await islandPage.getByRole('heading', { name: title, exact: true }).waitFor();
+      assert.equal(await island.locator('[aria-current="page"]').count(), 1);
+      assert.equal(await island.locator('[aria-current="page"] .nav-label').innerText(), tab);
+      assert.equal(await retainedIsland.evaluate(nav => nav.isConnected), true, 'navigation keeps its island node between pages');
+    }
+    await island.getByRole('button', { name: '更多', exact: true }).click();
+    await islandPage.locator('.more-card[data-action="go:grades"]').click();
+    assert.equal(await island.locator('[aria-current="page"] .nav-label').innerText(), '更多', 'secondary pages keep More selected');
+    await island.getByRole('button', { name: '更多', exact: true }).click();
+    await islandPage.locator('.more-card[data-action="go:settings"]').click();
+    await islandPage.locator('select[data-setting="theme"]').selectOption('dark');
+    await islandPage.waitForFunction(() => getComputedStyle(document.querySelector('.mobile-nav .active')).color === 'rgb(184, 202, 255)');
+    assert.equal(await island.locator('.active').evaluate(item => getComputedStyle(item).color), 'rgb(184, 202, 255)', 'dark island uses a readable blue highlight');
+    await islandPage.screenshot({ path: path.join(output, 'island-dark.png') });
+    await islandPage.locator('input[data-setting="largeText"]').check();
+    const largeIsland = await island.boundingBox();
+    assert.ok(largeIsland && largeIsland.x >= 0 && largeIsland.x + largeIsland.width <= 391, 'large text island fits the viewport');
+    await islandPage.locator('input[data-setting="largeText"]').uncheck();
+    await islandPage.locator('input[data-setting="reducedMotion"]').check();
+    assert.ok(await island.evaluate(nav => Number.parseFloat(getComputedStyle(nav, '::before').transitionDuration) < .001), 'reduced motion disables capsule sliding');
+    await islandPage.locator('select[data-setting="theme"]').selectOption('light');
+    await island.getByRole('button', { name: '首页', exact: true }).click();
+    // Inject an inset because headless Chromium has no physical home indicator.
+    await islandPage.evaluate(() => document.documentElement.style.setProperty('--nav-safe-bottom', '34px'));
+    assert.ok(await island.evaluate(nav => innerHeight - nav.getBoundingClientRect().bottom >= 45), 'home indicator inset lifts the island');
+    await islandPage.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    const footerBottom = await islandPage.locator('.app-footer').evaluate(footer => footer.getBoundingClientRect().bottom);
+    const insetIsland = await island.boundingBox();
+    assert.ok(footerBottom <= insetIsland.y - 10, 'last page content scrolls fully above the island');
+    await islandPage.screenshot({ path: path.join(output, 'island-safe-area.png') });
+    await islandContext.close();
+
     await page.setViewportSize({ width: 700, height: 720 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile layout must not overflow');
     await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true });
@@ -589,8 +649,9 @@ const { chromium } = require('playwright');
     const evidence = {
       passed: true,
       services: expectedDirectoryCount,
+      islandLayouts,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'learning and card shortcuts remain reachable with a retained search query', 'exact same-time course details in both schedule views', 'same-period courses stay within separate day lanes', 'Enter and Space activate day courses and retain focus', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'learning and card shortcuts remain reachable with a retained search query', 'exact same-time course details in both schedule views', 'same-period courses stay within separate day lanes', 'Enter and Space activate day courses and retain focus', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'NEU blue floating island: 320/390/700/850px touch targets, five-tab routing, More selection, dark theme, large text, reduced motion and simulated 34px safe area with unobscured footer', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));
