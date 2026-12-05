@@ -17,6 +17,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -67,6 +69,8 @@ class SessionCookiesPlugin(
   private var loginWebView: WebView? = null
   private var serviceDialog: Dialog? = null
   private var serviceWebView: WebView? = null
+  private val loginPermissions = BrowserPermissions(activity, ::isTrustedPortalUrl)
+  private val servicePermissions = BrowserPermissions(activity, ::isAllowedServiceUrl)
   private val toolbarHeight: Int get() = (48 * activity.resources.displayMetrics.density).toInt()
 
   private external fun initializeTls(context: android.content.Context)
@@ -107,7 +111,14 @@ class SessionCookiesPlugin(
                   view: WebView,
                   request: WebResourceRequest,
                 ): Boolean = !isTrustedPortalUrl(request.url.toString())
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { loginPermissions.cancel() }
               }
+            webChromeClient = object : WebChromeClient() {
+              override fun onPermissionRequest(request: PermissionRequest) {
+                loginPermissions.media(this@apply, request) { loginWebView === this@apply && loginDialog?.isShowing == true }
+              }
+              override fun onPermissionRequestCanceled(request: PermissionRequest) { loginPermissions.cancel(request) }
+            }
           }
         val close = Button(activity).apply { text = "完成并返回应用" }
         val layout =
@@ -122,6 +133,7 @@ class SessionCookiesPlugin(
             setContentView(layout)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setOnDismissListener {
+              loginPermissions.cancel()
               if (loginWebView === webView) { loginWebView = null; loginDialog = null }
               layout.removeView(webView)
               webView.stopLoading()
@@ -152,6 +164,7 @@ class SessionCookiesPlugin(
         val webView = WebView(activity).apply {
           settings.javaScriptEnabled = true
           settings.domStorageEnabled = true
+          settings.setGeolocationEnabled(true)
           CookieManager.getInstance().setAcceptCookie(true)
           webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
@@ -220,12 +233,13 @@ class SessionCookiesPlugin(
         val dialog = object : Dialog(activity) {
           @Suppress("DEPRECATION")
           override fun onBackPressed() {
-            if (webView.canGoBack()) webView.goBack() else hide()
+            if (webView.canGoBack()) { servicePermissions.cancel(); webView.goBack() } else { servicePermissions.cancel(); hide() }
           }
         }.apply {
           setContentView(layout)
           window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
           setOnDismissListener {
+            servicePermissions.cancel()
             if (serviceWebView === webView) { serviceWebView = null; serviceDialog = null }
             popups.toList().forEach { it.stopLoading(); it.destroy() }
             popups.clear()
@@ -236,7 +250,7 @@ class SessionCookiesPlugin(
         }
         // Retain the authenticated document while the user returns to the app
         // to request its fixed-script sync; closeService/replacement releases it.
-        close.setOnClickListener { dialog.hide() }
+        close.setOnClickListener { servicePermissions.cancel(); dialog.hide() }
         back.setOnClickListener { if (webView.canGoBack()) { clearLoadError(); webView.goBack() } }
         forward.setOnClickListener { if (webView.canGoForward()) { clearLoadError(); webView.goForward() } }
         reload.setOnClickListener { clearLoadError(); webView.reload() }
@@ -249,6 +263,14 @@ class SessionCookiesPlugin(
         }
         webView.settings.setSupportMultipleWindows(true)
         webView.webChromeClient = object : WebChromeClient() {
+          override fun onPermissionRequest(request: PermissionRequest) {
+            servicePermissions.media(webView, request) { serviceWebView === webView && dialog.isShowing }
+          }
+          override fun onPermissionRequestCanceled(request: PermissionRequest) { servicePermissions.cancel(request) }
+          override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            servicePermissions.location(webView, origin, callback) { serviceWebView === webView && dialog.isShowing }
+          }
+          override fun onGeolocationPermissionsHidePrompt() { servicePermissions.cancelLocation() }
           override fun onProgressChanged(view: WebView, progress: Int) {
             if (serviceWebView !== view) return
             loading.progress = progress
@@ -287,6 +309,7 @@ class SessionCookiesPlugin(
         webView.webViewClient = object : WebViewClient() {
           override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isAllowedServiceUrl(request.url.toString())
           override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            servicePermissions.cancel()
             // Chromium can deliver an HTTP error before onPageStarted for the
             // same document. Retain that error until a retry or a new URL.
             if (serviceWebView === view && failedDocumentUrl != url) clearLoadError()
@@ -308,6 +331,7 @@ class SessionCookiesPlugin(
         dialog.show(); dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
           dialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+            servicePermissions.cancel()
             if (webView.canGoBack()) webView.goBack() else dialog.hide()
           }
         }

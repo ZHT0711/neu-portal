@@ -107,6 +107,10 @@ private final class SessionLoginController: UIViewController {
   }
 
   @objc private func closeTapped() {
+    if #available(iOS 15.0, *) {
+      webView.setCameraCaptureState(.none, completionHandler: nil)
+      webView.setMicrophoneCaptureState(.none, completionHandler: nil)
+    }
     dismiss(animated: true) { self.onClose?() }
   }
 
@@ -456,6 +460,27 @@ private final class SessionLoginController: UIViewController {
       controller(for: webView)?.showError("网页返回 HTTP \(response.statusCode)")
     }
     decisionHandler(.allow)
+  }
+
+  @available(iOS 15.0, *)
+  public func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                      initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                      decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    // WebKit presents the site's permission prompt and then asks for system
+    // camera/microphone access. Never grant based solely on app-level consent.
+    guard let url = webView.url, url.scheme == "https", url.user == nil, url.password == nil,
+          url.port == nil || url.port == 443,
+          origin.protocol == "https", origin.host.lowercased() == url.host?.lowercased(),
+          origin.port == 0 || origin.port == 443,
+          frame.securityOrigin.protocol == origin.protocol,
+          frame.securityOrigin.host.lowercased() == origin.host.lowercased(),
+          frame.securityOrigin.port == origin.port,
+          let controller = controller(for: webView), controller.viewIfLoaded?.window != nil,
+          (webView === loginWebView ? Self.isTrustedPortalURL(url) : webView === serviceWebView && Self.isAllowedServiceURL(url)) else {
+      decisionHandler(.deny)
+      return
+    }
+    decisionHandler(.prompt)
   }
 
   public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

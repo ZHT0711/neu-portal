@@ -122,6 +122,26 @@ const watchdog = setTimeout(() => { console.error('Mobile smoke exceeded 150 sec
   });
   assert.ok(arbitraryScriptDenied, 'private native evaluation is not a public script command');
 
+  // Exercise real Chromium permission callbacks, the production native prompt,
+  // and a JS rejection even though instrumentation already granted OS camera/location.
+  await service.evaluate(() => {
+    window.permissionOutcome = 'pending';
+    navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+      stream.getTracks().forEach(track => track.stop()); window.permissionOutcome = 'unexpected-grant';
+    }, error => { window.permissionOutcome = error.name; });
+  });
+  tapNative(/text="不允许"/, 'real camera request requires site consent despite OS permission');
+  await service.waitForFunction(() => window.permissionOutcome !== 'pending');
+  assert.equal(await service.evaluate(() => window.permissionOutcome), 'NotAllowedError');
+  await service.evaluate(() => {
+    window.locationOutcome = 'pending';
+    navigator.geolocation.getCurrentPosition(() => { window.locationOutcome = 'unexpected-grant'; },
+      error => { window.locationOutcome = String(error.code); });
+  });
+  tapNative(/text="不允许"/, 'real geolocation request requires site consent despite approximate OS permission');
+  await service.waitForFunction(() => window.locationOutcome !== 'pending');
+  assert.equal(await service.evaluate(() => window.locationOutcome), '1', 'site refusal returns PERMISSION_DENIED to the page');
+
   // Change UA through the actual native menu and verify both the document and
   // outgoing navigation header; the authenticated Cookie store must survive.
   const mobileAgent = await service.evaluate(() => {

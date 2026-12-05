@@ -23,6 +23,10 @@ grep -Eq '^OK \(1 test\)' outputs/mobile-network-policy.log
   -e class cn.neu.portal.desktop.BrowserRecoveryTest \
   cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-browser-recovery.log
 grep -Eq '^OK \(1 test\)' outputs/mobile-browser-recovery.log
+"$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am instrument -w -r \
+  -e class cn.neu.portal.desktop.BrowserPermissionTest \
+  cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-browser-permission.log
+grep -Eq '^OK \(2 tests\)' outputs/mobile-browser-permission.log
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell input keyevent 82
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am start -n cn.neu.portal.desktop/.MainActivity
 app_pid=''
