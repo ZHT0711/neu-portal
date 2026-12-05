@@ -88,7 +88,14 @@ class BrowserPermissionTest {
     fixture.view.destroy()
   }
 
-  @Test fun systemRefusalReturnsToTheOriginalRequest() {
+  @Test fun siteConsentCancellationAndSystemRefusal() {
+    siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied()
+    android.util.Log.i("NEU_BROWSER_PERMISSION", "site confirmation, scope, cancellation and approximate location passed")
+    systemRefusalReturnsToTheOriginalRequest()
+    android.util.Log.i("NEU_BROWSER_PERMISSION", "actual Android microphone refusal passed")
+  }
+
+  private fun systemRefusalReturnsToTheOriginalRequest() {
     val automation = instrumentation.uiAutomation
     automation.serviceInfo = automation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
     assertNotEquals("fresh emulator must not pregrant microphone", android.content.pm.PackageManager.PERMISSION_GRANTED,
@@ -116,7 +123,7 @@ class BrowserPermissionTest {
     } finally { release(fixture) }
   }
 
-  @Test fun siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied() {
+  private fun siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied() {
     instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.CAMERA)
     instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
     val fixture = fixture()

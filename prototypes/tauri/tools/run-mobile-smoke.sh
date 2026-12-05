@@ -8,7 +8,7 @@ mkdir -p outputs
 # Preserve native crash evidence even when instrumentation dies before assertions.
 capture_native_logs() {
   "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -b crash > outputs/mobile-crash.log 2>&1 || true
-  "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -v threadtime -s NEU_BROWSER_RECOVERY:I AndroidRuntime:E libc:F DEBUG:F > outputs/mobile-browser-trace.log 2>&1 || true
+  "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell logcat -d -v threadtime -s NEU_BROWSER_RECOVERY:I NEU_BROWSER_PERMISSION:I AndroidRuntime:E libc:F DEBUG:F > outputs/mobile-browser-trace.log 2>&1 || true
 }
 trap capture_native_logs EXIT
 apk=src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
@@ -26,7 +26,7 @@ grep -Eq '^OK \(1 test\)' outputs/mobile-browser-recovery.log
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am instrument -w -r \
   -e class cn.neu.portal.desktop.BrowserPermissionTest \
   cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-browser-permission.log
-grep -Eq '^OK \(2 tests\)' outputs/mobile-browser-permission.log
+grep -Eq '^OK \(1 test\)' outputs/mobile-browser-permission.log
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell input keyevent 82
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am start -n cn.neu.portal.desktop/.MainActivity
 app_pid=''
