@@ -877,10 +877,18 @@ function render(scrollTop = window.scrollY): void {
   document.documentElement.dataset.reducedMotion = String(state.reducedMotion); document.documentElement.dataset.textScale = state.largeText ? 'large' : 'normal';
   document.documentElement.dataset.interface = state.interfaceStyle;
   document.documentElement.style.setProperty('--accent', effectiveAccent());
-  const shell = el('div', 'app-shell'); shell.append(renderNav()); const column = el('div', 'main-column'); column.append(renderHeader());
+  const rail = renderNav(); const column = el('div', 'main-column'); column.append(renderHeader());
   const main = el('main', 'main-content'); main.id = 'main-content'; main.tabIndex = -1; const banner = renderNotice(); if (banner) main.append(banner);
   const pages: Record<Page, () => HTMLElement> = { home: renderHome, schedule: renderSchedule, services: renderServices, learning: renderLearning, grades: renderGrades, card: renderCardPage, settings: renderSettings, more: renderMore };
-  main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '本机优先 · 明示数据来源')); column.append(main, footer); shell.append(column, renderMobileNav()); app.replaceChildren(shell); window.scrollTo({ top: scrollTop, behavior: 'instant' }); refreshLearningResults(); refreshVisibleServiceResults();
+  main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '本机优先 · 明示数据来源')); column.append(main, footer);
+  const nav = renderMobileNav(); const shell = app.querySelector<HTMLElement>('.app-shell');
+  if (shell) {
+    // Leave navigation connected: moving it would drop keyboard focus and reset its transition.
+    shell.querySelector('.desktop-rail')!.replaceWith(rail); shell.querySelector('.main-column')!.replaceWith(column);
+  } else {
+    const initialShell = el('div', 'app-shell'); initialShell.append(rail, column, nav); app.replaceChildren(initialShell);
+  }
+  window.scrollTo({ top: scrollTop, behavior: 'instant' }); refreshLearningResults(); refreshVisibleServiceResults();
 }
 async function refreshDashboard(): Promise<void> {
   if (!desktop || !liveReady()) { if (!desktop) notice('请在桌面应用连接学校账户后刷新门户数据。'); return; }

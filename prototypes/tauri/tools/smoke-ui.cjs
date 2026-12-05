@@ -612,6 +612,7 @@ const { chromium } = require('playwright');
       assert.equal(await island.locator('[aria-current="page"]').count(), 1);
       assert.equal(await island.locator('[aria-current="page"] .nav-label').innerText(), tab);
       assert.equal(await retainedIsland.evaluate(nav => nav.isConnected), true, 'navigation keeps its island node between pages');
+      assert.ok(await island.locator('[aria-current="page"]').evaluate(item => item === document.activeElement), 'tab activation keeps keyboard focus on the island');
     }
     await island.getByRole('button', { name: '更多', exact: true }).click();
     await islandPage.locator('.more-card[data-action="go:grades"]').click();
