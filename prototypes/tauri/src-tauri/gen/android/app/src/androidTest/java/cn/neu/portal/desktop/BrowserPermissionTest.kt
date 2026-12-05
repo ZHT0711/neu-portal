@@ -12,6 +12,7 @@ import android.widget.Button
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,11 +29,24 @@ class BrowserPermissionTest {
     return result.get()
   }
 
+  private fun awaitUi(description: String, predicate: () -> Boolean) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+    while (System.nanoTime() < deadline) {
+      if (onMain(predicate)) return
+      Thread.sleep(50)
+    }
+    fail(description)
+  }
+
   private fun descendants(view: android.view.View): List<android.view.View> = listOf(view) +
     if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
   private fun click(text: String) {
-    WindowInspector.getGlobalWindowViews().flatMap(::descendants).filterIsInstance<Button>().single { it.text == text }.performClick()
+    onMain {
+      WindowInspector.getGlobalWindowViews().flatMap(::descendants).filterIsInstance<Button>().single { it.text == text }.performClick()
+    }
+    // AlertDialog dispatches button listeners through its Handler after performClick.
+    instrumentation.waitForIdleSync()
   }
 
   private class Capture(private val site: String, private vararg val capabilities: String) : PermissionRequest() {
@@ -44,29 +58,33 @@ class BrowserPermissionTest {
     override fun deny() { check(outcome == null); outcome = "denied" }
   }
 
+  private class Fixture(val view: WebView, val dialog: Dialog, val broker: BrowserPermissions)
+
+  private fun fixture(): Fixture {
+    lateinit var fixture: Fixture
+    ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
+      val view = WebView(activity)
+      val dialog = Dialog(activity).apply { setContentView(view); show() }
+      val broker = BrowserPermissions(activity) { Uri.parse(it).host == "jwxt.neu.edu.cn" }
+      fixture = Fixture(view, dialog, broker)
+      view.loadDataWithBaseURL("https://jwxt.neu.edu.cn/fixture", "<title>Permission fixture</title>", "text/html", "utf-8", null)
+    }
+    awaitUi("secure fixture committed without accessing the network") { fixture.view.url == "https://jwxt.neu.edu.cn/fixture" && fixture.view.progress == 100 }
+    return fixture
+  }
+
+  private fun release(fixture: Fixture) = onMain { fixture.broker.cancel(); fixture.dialog.dismiss(); fixture.view.destroy() }
+
   @Test fun systemRefusalReturnsToTheOriginalRequest() {
     val automation = instrumentation.uiAutomation
     automation.serviceInfo = automation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
     assertNotEquals("fresh emulator must not pregrant microphone", android.content.pm.PackageManager.PERMISSION_GRANTED,
       instrumentation.targetContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
-    lateinit var view: WebView
-    lateinit var dialog: Dialog
-    lateinit var broker: BrowserPermissions
+    val fixture = fixture()
     val request = Capture("https://jwxt.neu.edu.cn/", PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-    ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
-      view = WebView(activity)
-      dialog = Dialog(activity).apply { setContentView(view); show() }
-      broker = BrowserPermissions(activity) { Uri.parse(it).host == "jwxt.neu.edu.cn" }
-      view.loadDataWithBaseURL("https://jwxt.neu.edu.cn/runtime", "<title>System permission fixture</title>", "text/html", "utf-8", null)
-    }
     try {
-      val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
-      while (!onMain { view.url == "https://jwxt.neu.edu.cn/runtime" && view.progress == 100 } && System.nanoTime() < deadline) Thread.sleep(50)
-      onMain {
-        broker.media(view, request) { dialog.isShowing }
-        assertNull(request.outcome)
-        click("允许")
-      }
+      onMain { fixture.broker.media(fixture.view, request) { fixture.dialog.isShowing }; assertNull(request.outcome) }
+      click("允许")
       fun denyButton(node: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
         if (node == null) return null
         if (node.viewIdResourceName?.endsWith(":id/permission_deny_button") == true) return node
@@ -74,94 +92,66 @@ class BrowserPermissionTest {
         return null
       }
       var button: android.view.accessibility.AccessibilityNodeInfo? = null
-      val systemDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
-      while (button == null && System.nanoTime() < systemDeadline) {
-        button = denyButton(instrumentation.uiAutomation.rootInActiveWindow)
+      val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+      while (button == null && System.nanoTime() < deadline) {
+        button = denyButton(automation.rootInActiveWindow)
         if (button == null) Thread.sleep(50)
       }
       assertNotNull("actual Android microphone permission prompt appears", button)
       assertTrue(button!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
-      val resultDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
-      while (onMain { request.outcome == null } && System.nanoTime() < resultDeadline) Thread.sleep(50)
-      assertEquals("system refusal reaches the original page", "denied", onMain { request.outcome })
-    } finally {
-      onMain { broker.cancel(); dialog.dismiss(); view.destroy() }
-    }
+      awaitUi("system refusal reaches the original page") { request.outcome == "denied" }
+    } finally { release(fixture) }
   }
 
   @Test fun siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied() {
     instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.CAMERA)
     instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
-    lateinit var view: WebView
-    lateinit var dialog: Dialog
-    lateinit var broker: BrowserPermissions
-    ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
-      view = WebView(activity)
-      dialog = Dialog(activity).apply { setContentView(view); show() }
-      broker = BrowserPermissions(activity) { raw -> Uri.parse(raw).host == "jwxt.neu.edu.cn" }
-      view.loadDataWithBaseURL("https://jwxt.neu.edu.cn/fixture", "<title>Permission fixture</title>", "text/html", "utf-8", null)
+    val fixture = fixture()
+    val broker = fixture.broker
+    val camera = PermissionRequest.RESOURCE_VIDEO_CAPTURE
+    fun request(origin: String = "https://jwxt.neu.edu.cn/", resource: String = camera, visible: () -> Boolean = { fixture.dialog.isShowing }): Capture {
+      val capture = Capture(origin, resource)
+      onMain { broker.media(fixture.view, capture, visible) }
+      return capture
     }
-    val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
-    while (!onMain { view.url == "https://jwxt.neu.edu.cn/fixture" && view.progress == 100 } && System.nanoTime() < deadline) Thread.sleep(50)
-    onMain {
-      assertEquals("secure fixture committed", "https://jwxt.neu.edu.cn/fixture", view.url)
-      // loadDataWithBaseURL exposes a real secure origin without contacting a server.
-      val camera = PermissionRequest.RESOURCE_VIDEO_CAPTURE
-      try {
-        val accepted = Capture("https://jwxt.neu.edu.cn/", camera)
-        broker.media(view, accepted) { dialog.isShowing }
-        assertNull("OS permission alone does not approve a site", accepted.outcome)
-        click("允许")
-        assertEquals("granted", accepted.outcome)
-        assertEquals(listOf(camera), accepted.granted)
+    try {
+      val accepted = request()
+      assertNull("OS permission alone does not approve a site", onMain { accepted.outcome })
+      click("允许")
+      onMain { assertEquals("granted", accepted.outcome); assertEquals(listOf(camera), accepted.granted) }
+      val refused = request()
+      click("不允许")
+      assertEquals("denied", onMain { refused.outcome })
 
-        val refused = Capture("https://jwxt.neu.edu.cn/", camera)
-        broker.media(view, refused) { dialog.isShowing }
-        click("不允许")
-        assertEquals("denied", refused.outcome)
-
-        for (origin in listOf("http://jwxt.neu.edu.cn/", "https://other.neu.edu.cn/", "https://jwxt.neu.edu.cn.evil.example/", "https://jwxt.neu.edu.cn:444/")) {
-          val blocked = Capture(origin, camera)
-          broker.media(view, blocked) { true }
-          assertEquals("untrusted or cross-origin request: $origin", "denied", blocked.outcome)
-        }
-        val unknown = Capture("https://jwxt.neu.edu.cn/", "android.webkit.resource.PROTECTED_MEDIA_ID")
-        broker.media(view, unknown) { true }
-        assertEquals("unknown resources are never forwarded", "denied", unknown.outcome)
-
-        val canceled = Capture("https://jwxt.neu.edu.cn/", camera)
-        broker.media(view, canceled) { true }
-        val overlapping = Capture("https://jwxt.neu.edu.cn/", camera)
-        broker.media(view, overlapping) { true }
-        assertEquals("one prompt at a time", "denied", overlapping.outcome)
-        broker.cancel(overlapping)
-        assertNull("unrelated cancellation cannot affect the pending request", canceled.outcome)
-        broker.cancel(canceled)
-        assertEquals("denied", canceled.outcome)
-
-        val hidden = Capture("https://jwxt.neu.edu.cn/", camera)
-        var visible = true
-        broker.media(view, hidden) { visible }
-        visible = false
-        click("允许")
-        assertEquals("late approval cannot reach a hidden/replaced view", "denied", hidden.outcome)
-        val invisible = Capture("https://jwxt.neu.edu.cn/", camera)
-        broker.media(view, invisible) { false }
-        assertEquals("hidden views cannot prompt", "denied", invisible.outcome)
-
-        var location: Boolean? = null
-        var retained: Boolean? = null
-        broker.location(view, "https://jwxt.neu.edu.cn/", GeolocationPermissions.Callback { _, allow, retain -> location = allow; retained = retain }) { true }
-        assertNull(location)
-        click("允许")
-        // Fine permission is intentionally absent: Android approximate consent is sufficient.
-        assertEquals(true, location)
-        assertEquals(false, retained)
-      } finally {
-        broker.cancel()
-        dialog.dismiss()
-        view.destroy()
+      for (origin in listOf("http://jwxt.neu.edu.cn/", "https://other.neu.edu.cn/", "https://jwxt.neu.edu.cn.evil.example/", "https://jwxt.neu.edu.cn:444/")) {
+        val blocked = request(origin)
+        assertEquals("untrusted or cross-origin request: $origin", "denied", onMain { blocked.outcome })
       }
-    }
+      val unknown = request(resource = "android.webkit.resource.PROTECTED_MEDIA_ID")
+      assertEquals("unknown resources are never forwarded", "denied", onMain { unknown.outcome })
+      val canceled = request()
+      val overlapping = request()
+      assertEquals("one prompt at a time", "denied", onMain { overlapping.outcome })
+      onMain { broker.cancel(overlapping); assertNull("unrelated cancellation preserves the pending request", canceled.outcome); broker.cancel(canceled) }
+      assertEquals("denied", onMain { canceled.outcome })
+
+      var visible = true
+      val hidden = request(visible = { visible })
+      onMain { visible = false }
+      click("允许")
+      assertEquals("late approval cannot reach a hidden/replaced view", "denied", onMain { hidden.outcome })
+      val invisible = request(visible = { false })
+      assertEquals("hidden views cannot prompt", "denied", onMain { invisible.outcome })
+
+      var location: Boolean? = null
+      var retained: Boolean? = null
+      onMain {
+        broker.location(fixture.view, "https://jwxt.neu.edu.cn/", GeolocationPermissions.Callback { _, allow, retain -> location = allow; retained = retain }) { true }
+        assertNull(location)
+      }
+      click("允许")
+      // Fine permission is intentionally absent: approximate consent is sufficient.
+      onMain { assertEquals(true, location); assertEquals(false, retained) }
+    } finally { release(fixture) }
   }
 }

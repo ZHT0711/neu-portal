@@ -106,11 +106,15 @@ private final class SessionLoginController: UIViewController {
     if message != nil { progress.isHidden = true }
   }
 
-  @objc private func closeTapped() {
+  func stopMediaCapture() {
     if #available(iOS 15.0, *) {
       webView.setCameraCaptureState(.none, completionHandler: nil)
       webView.setMicrophoneCaptureState(.none, completionHandler: nil)
     }
+  }
+
+  @objc private func closeTapped() {
+    stopMediaCapture()
     dismiss(animated: true) { self.onClose?() }
   }
 
@@ -233,6 +237,7 @@ private final class SessionLoginController: UIViewController {
           invoke.reject("认证窗口已关闭")
           return
         }
+        self.loginController?.stopMediaCapture()
         self.loginWebView?.stopLoading()
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = self
@@ -262,6 +267,7 @@ private final class SessionLoginController: UIViewController {
       let title = args["name"] as? String ?? "校园服务"
       DispatchQueue.main.async {
         guard let presenter = invoke.presentingViewController() else { invoke.reject("服务窗口已关闭"); return }
+        self.serviceController?.stopMediaCapture()
         self.serviceWebView?.stopLoading()
         self.serviceController?.dismiss(animated: false)
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -317,7 +323,7 @@ private final class SessionLoginController: UIViewController {
   }
 
   @objc public func closeService(_ invoke: Invoke) {
-    DispatchQueue.main.async { self.serviceWebView?.stopLoading(); self.serviceController?.dismiss(animated: true); self.serviceController = nil; self.serviceWebView = nil; invoke.resolve() }
+    DispatchQueue.main.async { self.serviceController?.stopMediaCapture(); self.serviceWebView?.stopLoading(); self.serviceController?.dismiss(animated: true); self.serviceController = nil; self.serviceWebView = nil; invoke.resolve() }
   }
 
   @objc public func readCookies(_ invoke: Invoke) {
@@ -424,6 +430,7 @@ private final class SessionLoginController: UIViewController {
 
   @objc public func closeLogin(_ invoke: Invoke) {
     DispatchQueue.main.async {
+      self.loginController?.stopMediaCapture()
       self.loginWebView?.stopLoading()
       self.loginController?.dismiss(animated: true)
       self.loginController = nil
