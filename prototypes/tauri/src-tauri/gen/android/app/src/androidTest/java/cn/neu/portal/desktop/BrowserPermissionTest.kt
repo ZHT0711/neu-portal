@@ -89,10 +89,15 @@ class BrowserPermissionTest {
   }
 
   @Test fun siteConsentCancellationAndSystemRefusal() {
-    siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied()
-    android.util.Log.i("NEU_BROWSER_PERMISSION", "site confirmation, scope, cancellation and approximate location passed")
-    systemRefusalReturnsToTheOriginalRequest()
-    android.util.Log.i("NEU_BROWSER_PERMISSION", "actual Android microphone refusal passed")
+    try {
+      siteConsentIsRequiredEvenWhenSystemPermissionIsGrantedAndStaleRequestsAreDenied()
+      android.util.Log.i("NEU_BROWSER_PERMISSION", "site confirmation, scope, cancellation and approximate location passed")
+      systemRefusalReturnsToTheOriginalRequest()
+      android.util.Log.i("NEU_BROWSER_PERMISSION", "actual Android microphone refusal passed")
+    } finally {
+      // Stop without destroying Tauri's last Activity; the runner owns process termination.
+      scenario?.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+    }
   }
 
   private fun systemRefusalReturnsToTheOriginalRequest() {

@@ -95,7 +95,7 @@ class BrowserRecoveryTest {
                 } catch (error: Exception) { if (!server.isClosed) serverFailure.compareAndSet(null, error) }
             }
         }
-        ActivityScenario.launch(MainActivity::class.java)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
         Log.i("NEU_BROWSER_RECOVERY", "activity started")
         try {
             awaitUi("main application renders before invoking its real service command") { mainView()?.progress == 100 }
@@ -145,7 +145,10 @@ class BrowserRecoveryTest {
                 // Instrumentation owns the Activity lifetime; release only our fixtures.
                 server.close()
                 worker.join(1000)
-                Log.i("NEU_BROWSER_RECOVERY", "fixture cleanup complete")
+                // Satisfy Android's stopped-before-process-kill contract without
+                // destroying the last Tauri Activity ahead of runner reporting.
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                Log.i("NEU_BROWSER_RECOVERY", "fixture cleanup complete; host stopped")
             }
         }
     }

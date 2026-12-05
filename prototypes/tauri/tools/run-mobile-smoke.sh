@@ -20,14 +20,25 @@ sha256sum "$apk" > outputs/mobile-apk.sha256
   -e class cn.neu.portal.desktop.NetworkPolicyTest \
   cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-network-policy.log
 grep -Eq '^OK \(1 test\)' outputs/mobile-network-policy.log
+grep -Eq '^INSTRUMENTATION_CODE: -1' outputs/mobile-network-policy.log
+if grep -Eq '^INSTRUMENTATION_RESULT: shortMsg=' outputs/mobile-network-policy.log; then exit 1; fi
+# These tests stop the Activity themselves. AndroidX's default ActivityFinisher
+# destroys Tauri's last Activity before reporting, racing native process exit.
+# Let Instrumentation.finish report then terminate its isolated target process.
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am instrument -w -r \
+  -e waitForActivitiesToComplete false \
   -e class cn.neu.portal.desktop.BrowserRecoveryTest \
   cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-browser-recovery.log
 grep -Eq '^OK \(1 test\)' outputs/mobile-browser-recovery.log
+grep -Eq '^INSTRUMENTATION_CODE: -1' outputs/mobile-browser-recovery.log
+if grep -Eq '^INSTRUMENTATION_RESULT: shortMsg=' outputs/mobile-browser-recovery.log; then exit 1; fi
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am instrument -w -r \
+  -e waitForActivitiesToComplete false \
   -e class cn.neu.portal.desktop.BrowserPermissionTest \
   cn.neu.portal.desktop.test/androidx.test.runner.AndroidJUnitRunner | tee outputs/mobile-browser-permission.log
 grep -Eq '^OK \(1 test\)' outputs/mobile-browser-permission.log
+grep -Eq '^INSTRUMENTATION_CODE: -1' outputs/mobile-browser-permission.log
+if grep -Eq '^INSTRUMENTATION_RESULT: shortMsg=' outputs/mobile-browser-permission.log; then exit 1; fi
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell input keyevent 82
 "$NEU_ADB" -s "$NEU_ANDROID_SERIAL" shell am start -n cn.neu.portal.desktop/.MainActivity
 app_pid=''
