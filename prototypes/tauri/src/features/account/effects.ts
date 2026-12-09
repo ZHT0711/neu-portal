@@ -3,23 +3,21 @@ import type { Tone, AppState } from '../../state/model.ts';
 import { errText } from '../../shared/format.ts';
 
 interface Ports {
+  refreshSessionPage: (request: number) => Promise<void>;
   desktop: boolean;
   hydrateLocal: (incoming: LocalState) => void;
   isCurrentSessionRequest: (epoch: number) => boolean;
-  loadGrades: (fromBrowser?: boolean) => Promise<void>;
-  loadWeek: () => Promise<void>;
   nextSession: () => number;
   notice: (message: string, tone?: Tone) => void;
-  refreshDashboard: () => Promise<void>;
   render: (scrollTop?: number) => void;
   resetAccountData: (nextScope?: string) => void;
   sessionNumber: () => number;
   setBusy: (value: boolean) => void;
-  state: Pick<AppState, 'notice' | 'local' | 'tone' | 'page' | 'captcha' | 'authChallenge' | 'remember' | 'sms'>;
+  state: Pick<AppState, 'notice' | 'local' | 'tone' | 'captcha' | 'authChallenge' | 'remember' | 'sms'>;
 }
 
 export function createAccountEffects(
-  { desktop, hydrateLocal, isCurrentSessionRequest, loadGrades, loadWeek, nextSession, notice, refreshDashboard, render, resetAccountData, sessionNumber, setBusy, state }: Ports,
+  { desktop, hydrateLocal, isCurrentSessionRequest, nextSession, notice, refreshSessionPage, render, resetAccountData, sessionNumber, setBusy, state }: Ports,
 ) {
   async function refreshLocal(): Promise<void> {
     if (!desktop) { notice('桌面认证与加密会话仅在 Windows Tauri 应用中启用。', 'info'); return; }
@@ -32,11 +30,7 @@ export function createAccountEffects(
       if (!isCurrentSessionRequest(request)) return;
       hydrateLocal(incoming);
       state.notice = state.local?.syncError || (state.local?.hasSession ? '校园会话已安全刷新。' : '尚未发现有效会话，请在官方认证页完成登录。'); state.tone = state.local?.syncError ? 'error' : 'good';
-      if (state.local?.hasSession) {
-        if (state.page === 'home') { await refreshDashboard(); await loadWeek(); }
-        else if (state.page === 'schedule') await loadWeek();
-        else if (state.page === 'grades') await loadGrades();
-      }
+      if (state.local?.hasSession) await refreshSessionPage(request);
     } catch (error) {
       if (!isCurrentSessionRequest(request)) return;
       state.notice = errText(error); state.tone = 'error';

@@ -685,7 +685,16 @@ const { chromium } = require('playwright');
     await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true });
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
+    const navigation = await require('./navigation-fixture.cjs')(browser, base);
+    assert.deepEqual(navigation, {
+      returnedToTop: true, retapWeekRequests: 0, retapKeptDraft: true,
+      backgroundWeekRequests: 0, backgroundKeptDraft: true, inactiveWeekKeptSearchFocus: true,
+      homeNavigationDashboardRequests: 1, homeNavigationWeekRequests: 1,
+      threeHomeRetapsDashboardRequests: 0, threeHomeRetapsWeekRequests: 0,
+      threeHomeRetapsRemounts: 0, supersededHomeVisitWeekRequests: 0,
+    }, 'navigation keeps active input and requests only the intended page data');
     const evidence = {
+      navigation,
       passed: true,
       services: expectedDirectoryCount,
       islandLayouts,
