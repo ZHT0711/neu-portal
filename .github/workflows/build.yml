@@ -5,6 +5,13 @@ name: Build & Release
 on:
   push:
     branches: [main]
+    # Mobile CI-only maintenance must not republish the legacy Flutter nightly.
+    # A mixed push containing any other path still runs; workflow_dispatch
+    # remains available to test changes made only to this legacy workflow.
+    paths-ignore:
+      - '.github/workflows/build.yml'
+      - '.github/workflows/mobile-nightly.yml'
+      - 'docs/mobile-nightly.md'
   workflow_dispatch:
 
 permissions:
