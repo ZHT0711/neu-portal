@@ -13,6 +13,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URI
@@ -66,12 +69,12 @@ class BrowserRecoveryTest {
         val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val worker = thread(isDaemon = true, name = "browser-http-fixture") {
             while (!server.isClosed) {
+                var phase = "accepting a connection"
                 try {
                     server.accept().use { socket ->
                         socket.soTimeout = 5000
-                        val reader = socket.getInputStream().bufferedReader()
-                        val request = reader.readLine() ?: return@use
-                        for (header in 0 until 100) { if (reader.readLine().isNullOrEmpty()) break }
+                        phase = "reading the request"
+                        val request = readFixtureRequest(socket.getInputStream().bufferedReader()) ?: return@use
                         val path = URI(request.split(' ')[1]).path
                         val status: Int
                         val body: String
@@ -84,15 +87,12 @@ class BrowserRecoveryTest {
                             "/child-error" -> { childRequests.incrementAndGet(); status = 503; body = "Subframe unavailable" }
                             else -> { status = 200; body = "" }
                         }
-                        val bytes = "<!doctype html>$body".toByteArray(Charsets.UTF_8)
-                        val reason = if (status == 503) "Service Unavailable" else "OK"
-                        socket.getOutputStream().apply {
-                            write("HTTP/1.1 $status $reason\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
-                            write(bytes)
-                            flush()
-                        }
+                        phase = "writing HTTP $status for $path"
+                        writeFixtureResponse(socket.getOutputStream(), status, body)
                     }
-                } catch (error: Exception) { if (!server.isClosed) serverFailure.compareAndSet(null, error) }
+                } catch (error: Exception) {
+                    if (!server.isClosed) serverFailure.compareAndSet(null, IOException("Loopback fixture failed while $phase", error))
+                }
             }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -127,7 +127,7 @@ class BrowserRecoveryTest {
                     it.visibility == View.VISIBLE && it.text.startsWith("网页返回 HTTP")
                 })
             }
-            assertNull("loopback fixture has no transport error", serverFailure.get())
+            serverFailure.get()?.let { throw AssertionError("loopback fixture has a transport error", it) }
             Log.i("NEU_BROWSER_RECOVERY", "recovered; subframe isolated")
         } catch (error: Throwable) {
             Log.e("NEU_BROWSER_RECOVERY", "failed; main=${mainRequests.get()} child=${childRequests.get()} server=${serverFailure.get()}", error)
@@ -152,4 +152,24 @@ class BrowserRecoveryTest {
             }
         }
     }
+}
+
+// A speculative/cancelled connection may close before submitting a complete HTTP request.
+// It has not requested a response; never advance a route counter or write to it.
+private fun readFixtureRequest(reader: BufferedReader): String? {
+    val request = reader.readLine() ?: return null
+    repeat(100) {
+        val header = reader.readLine() ?: return null
+        if (header.isEmpty()) return request
+    }
+    throw IOException("Fixture request headers exceed the limit")
+}
+
+// SocketOutputStream is unbuffered. Do not expose the status line before submitting the
+// tiny body: WebView can act on an HTTP error and abandon the response between two writes.
+private fun writeFixtureResponse(out: OutputStream, status: Int, body: String) {
+    val bytes = "<!doctype html>$body".toByteArray(Charsets.UTF_8)
+    val reason = if (status == 503) "Service Unavailable" else "OK"
+    val headers = "HTTP/1.1 $status $reason\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+    out.write(headers.toByteArray(Charsets.US_ASCII) + bytes)
 }
