@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import './style.css';
 import catalog from './services.json';
-import { createDemoSnapshot, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, demoServices, demoHotSearches, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
+import { demoDataCards, demoExams, demoUser, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, demoServices, demoHotSearches, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
 import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, periodStarts, periodEnds, periodOf, endPeriodOf, isHoliday, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
 import { parseGradeReport, mergeGradeReport, type GradeSemester } from './domain/grades.ts';
 import type { LearningReport, LearningPlatform } from './domain/learning.ts';
@@ -90,6 +90,7 @@ function resetAccountData(nextScope = ''): void {
   for (const key of Object.keys(accountRequestGenerations) as AccountRequestKey[]) accountRequestGenerations[key]++;
   accountScope = nextScope;
   state.dashboard = resource(); state.week = resource(); state.todayWeek = resource(); state.grades = resource(); state.cg = resource(); state.learningReports = {}; state.card = resource(); state.serviceLabels = {};
+  state.selectedScheduleEvent = null;
   state.learningQuery = ''; state.learningFilter = 'pending'; state.cardMonth = monthNow();
 }
 function applyPreferences(value: unknown): void {
@@ -146,7 +147,7 @@ function isCurrentAccountRequest(epoch: number, scope: string, key: AccountReque
 function withSource(label: string): HTMLElement { return el('span', `source-badge ${state.mode === 'demo' ? 'demo' : ''}`, state.mode === 'demo' ? '离线示例 · 非实时' : label); }
 function setBusy(value: boolean): void { state.pending = value; if (value) state.loadingLocal = false; render(); }
 function profile(): PortalUser | null {
-  if (state.mode === 'demo') return createDemoSnapshot().user;
+  if (state.mode === 'demo') return demoUser;
   const raw = state.dashboard.data?.profile ?? state.local?.profile;
   return raw ? parsePortalUser(raw) : null;
 }
@@ -218,20 +219,30 @@ function renderCategoryChips(): HTMLElement {
   return filters;
 }
 function renderHotSearches(): HTMLElement | null {
-  if (state.query.trim()) return null;
   const rows = hotSearches();
   if (!rows.length) return null;
-  const box = el('div', 'hot-searches'); box.append(el('span', 'eyebrow', 'HOT SEARCHES'));
+  const box = el('div', 'hot-searches'); box.hidden = !!state.query.trim(); box.append(el('span', 'eyebrow', 'HOT SEARCHES'));
   if (dashboardFieldIsStale('hotSearches')) box.append(el('p', 'safe-note', '热搜为上次成功读取的结果。'));
   for (const term of rows) { const item = button(term, `hot-search:${term}`, 'chip'); item.setAttribute('aria-label', `搜索${term}`); box.append(item); }
   return box;
 }
+// Only one page is mounted. Drop this reference on every full render (including account changes).
+let virtualDirectory: { grid: HTMLElement; rows: readonly Service[] } | null = null;
+function setVirtualResults(grid: HTMLElement, rows: readonly Service[]): void {
+  const focused = grid.querySelector<HTMLButtonElement>('[data-catalog-item]:focus');
+  if (focused) {
+    const index = Number(focused.dataset.resultIndex);
+    // An unfocused touch filter can leave focus on a card whose position now names another service.
+    if (virtualDirectory?.rows[index] !== rows[index]) focused.remove();
+  }
+  virtualDirectory = { grid, rows };
+  delete grid.dataset.windowKey;
+  grid.setAttribute('aria-label', `校园服务目录，共 ${rows.length} 项。方向键可浏览，Home 和 End 可跳转。`);
+  if (!rows.length) grid.replaceChildren(serviceEmptyState());
+}
 function renderServiceWindow(grid: HTMLElement, rows: readonly Service[]): void {
   const total = rows.length;
-  grid.dataset.totalResults = String(total);
-  grid.setAttribute('role', 'list');
-  grid.setAttribute('aria-label', `校园服务目录，共 ${total} 项。方向键可浏览，Home 和 End 可跳转。`);
-  if (!total) { grid.replaceChildren(serviceEmptyState()); return; }
+  if (!total) return;
   const columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
   const style = getComputedStyle(grid), gap = parseFloat(style.rowGap) || 0, pitch = parseFloat(style.getPropertyValue('--virtual-item-height')) + gap;
   const gridTop = grid.getBoundingClientRect().top + window.scrollY;
@@ -239,8 +250,7 @@ function renderServiceWindow(grid: HTMLElement, rows: readonly Service[]): void 
   const firstVisible = Math.max(0, Math.floor((window.scrollY - gridTop) / pitch));
   const firstRow = Math.min(totalRows - 1, Math.max(0, firstVisible - overscan));
   const lastRow = Math.min(totalRows, firstRow + Math.ceil(window.innerHeight / pitch) + overscan * 2);
-  const filterKey = `${state.category}\u001f${state.query}`;
-  const windowKey = `${filterKey}\u001f${columns}\u001f${firstRow}\u001f${lastRow}\u001f${total}`;
+  const windowKey = `${columns}:${firstRow}:${lastRow}`;
   if (grid.dataset.windowKey === windowKey) return;
   grid.dataset.windowKey = windowKey;
   const focused = grid.querySelector<HTMLButtonElement>('[data-catalog-item]:focus');
@@ -281,13 +291,12 @@ function focusVirtualService(index: number, grid: HTMLElement, rows: readonly Se
   renderServiceWindow(grid, rows);
   grid.querySelector<HTMLButtonElement>(`[data-result-index="${index}"]`)?.focus({ preventScroll: true });
 }
-function createServiceResults(className: string): HTMLElement {
-  indexedServiceCatalog();
-  const grid = el('div', className), all = indexedServiceCatalog(), matches = filteredServices();
+function createServiceResults(className: string, matches: readonly Service[]): HTMLElement {
+  const grid = el('div', className), all = indexedServiceCatalog();
   grid.dataset.totalResults = String(matches.length);
   if (all.length > 300) {
     grid.dataset.virtualized = 'true'; grid.classList.add('virtual-service-grid');
-    renderServiceWindow(grid, matches);
+    grid.setAttribute('role', 'list'); setVirtualResults(grid, matches);
     return grid;
   }
   const matching = new Set(matches);
@@ -314,24 +323,27 @@ function syncSearchInputs(): void {
   const inputs = document.querySelectorAll<HTMLInputElement>('input[data-search="true"]');
   for (const input of inputs) if (input.value !== state.query) input.value = state.query;
 }
-function refreshVisibleServiceResults(): void {
+function refreshServiceFilters(): void {
   if (state.page !== 'home' && state.page !== 'services') return;
   const grid = document.querySelector<HTMLElement>(state.page === 'home' ? '.catalog-results' : '.directory-grid');
   if (!grid) return;
-  const query = state.query.trim().toLocaleLowerCase('zh-CN'), all = indexedServiceCatalog(), matches = filteredServices();
+  const query = state.query.trim().toLocaleLowerCase('zh-CN');
   let visible = 0;
-  if (all.length > 300) {
-    grid.dataset.virtualized = 'true'; grid.classList.add('virtual-service-grid');
+  if (virtualDirectory?.grid === grid) {
+    const matches = filteredServices();
+    setVirtualResults(grid, matches);
     renderServiceWindow(grid, matches); visible = matches.length;
   } else {
     for (const item of grid.querySelectorAll<HTMLButtonElement>('[data-catalog-item]')) {
-      item.hidden = !serviceMatches(item, query); if (!item.hidden) visible++;
+      const matches = serviceMatches(item, query);
+      item.toggleAttribute('hidden', !matches);
+      if (matches) visible++;
     }
     updateCatalogEmpty(grid, visible, query);
   }
   grid.dataset.totalResults = String(visible);
   const count = grid.parentElement?.querySelector<HTMLElement>('.result-meta');
-  if (count) count.textContent = `${visible} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`;
+  if (count) count.textContent = resultSummary(visible);
   const hot = grid.parentElement?.querySelector<HTMLElement>('.hot-searches'); if (hot) hot.hidden = !!query;
   for (const chip of document.querySelectorAll<HTMLButtonElement>('.category-chips [data-action^="category:"]')) {
     const selected = chip.dataset.action?.slice(9) === state.category;
@@ -339,10 +351,14 @@ function refreshVisibleServiceResults(): void {
   }
 }
 let serviceWindowRefreshPending = false;
+function refreshServiceViewport(): void {
+  if (virtualDirectory) renderServiceWindow(virtualDirectory.grid, virtualDirectory.rows);
+}
 function scheduleServiceWindowRefresh(): void {
-  if (serviceWindowRefreshPending) return;
+  // Scroll and resize only change which rows are on-screen, never the search result set.
+  if (!virtualDirectory?.rows.length || serviceWindowRefreshPending) return;
   serviceWindowRefreshPending = true;
-  requestAnimationFrame(() => { serviceWindowRefreshPending = false; refreshVisibleServiceResults(); });
+  requestAnimationFrame(() => { serviceWindowRefreshPending = false; refreshServiceViewport(); });
 }
 function searchBox(): HTMLElement {
   const label = el('label', 'search-box'); label.append(el('span', 'search-symbol', '⌕'));
@@ -431,7 +447,7 @@ function renderDataCards(): HTMLElement {
     panel.append(loadingState('正在读取校园摘要…'));
     return panel;
   }
-  const cards = listData<DataCard>(state.dashboard.data?.dataCards, createDemoSnapshot().dataCards);
+  const cards = listData<DataCard>(state.dashboard.data?.dataCards, demoDataCards);
   if (!cards.length) {
     panel.append(emptyState('暂时没有数据卡', state.mode === 'demo' ? '示例快照未提供校园统计。' : '门户没有返回可展示的统计数据。'));
     return panel;
@@ -492,14 +508,17 @@ function featuredServices(): HTMLElement {
   for (const name of names) { const service = services.find(item => item.name === name); if (service) grid.append(serviceButton(service, true)); }
   section.append(grid); return section;
 }
+function resultSummary(count: number): string {
+  return `${count} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`;
+}
 function renderCatalogSection(): HTMLElement {
   const section = el('section', 'catalog-section');
   section.append(sectionTitle('服务目录', 'CAMPUS DIRECTORY'));
   const hot = renderHotSearches(); if (hot) section.append(hot);
   section.append(renderCategoryChips());
-  const rows = filteredServices(); const count = el('p', 'result-meta', `${rows.length} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`); section.append(count);
+  const rows = filteredServices(); const count = el('p', 'result-meta', resultSummary(rows.length)); section.append(count);
   if (dashboardFieldIsStale('apps')) section.append(el('p', 'safe-note', '校园目录为上次成功读取的结果。'));
-  section.append(createServiceResults('directory-grid catalog-results')); return section;
+  section.append(createServiceResults('directory-grid catalog-results', rows)); return section;
 }
 function renderHome(): HTMLElement {
   const page = el('div', 'page home-page'); page.append(hero()); const overview = el('div', 'overview-grid'); overview.append(renderProfileCard(), timelineCard()); page.append(overview, renderDataCards());
@@ -514,10 +533,9 @@ function renderHome(): HTMLElement {
   page.append(todoCard); return page;
 }
 function localAgenda(date: string, liveWeek: readonly CourseOccurrence[] | null): CourseOccurrence[] {
-  if (state.mode === 'demo') return agendaForDate(date, { scheduleTemplate: demoSchedule, demo: true, demoExams: createDemoSnapshot().exams, events: state.events });
+  if (state.mode === 'demo') return agendaForDate(date, { scheduleTemplate: demoSchedule, demo: true, demoExams, events: state.events });
   return agendaForDate(date, { liveWeek, events: state.events });
 }
-function selectedWeekRows(): CourseOccurrence[] { return localAgenda(state.selectedDate, state.week.data); }
 function renderSchedule(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('WEEKLY PLANNER', '课程日历', '按周查看课程安排。实时课表仅在登录并成功读取后显示。'));
   const weekStart = state.mode === 'demo' ? addDays(anchorWeekStart, 7 * (state.weekNumber - anchorWeekNumber)) : weekStartOf(state.weekNumber); const dates = weekDates(weekStart); const weekNo = state.weekNumber;
@@ -535,17 +553,19 @@ function renderSchedule(): HTMLElement {
     page.append(emptyState('课表读取失败', state.week.error, 'load-week'));
     if (state.week.data) page.append(el('p', 'safe-note', '本机保留的上次成功课表仍显示在下方。'));
   }
-  const all: CourseOccurrence[] = state.mode === 'demo'
-    ? dates.flatMap(date => localAgenda(date, null))
-    : localAgenda(dates[0], state.week.data).length || state.events.length
-      ? dates.flatMap(date => localAgenda(date, state.week.data))
-      : state.week.data ?? [];
-  page.append(scheduleView === 'periods' ? renderPeriodGrid(weekStart, all) : renderDayCalendar(weekNo, dates, all));
-  if (state.selectedScheduleEvent && dates.includes(state.selectedScheduleEvent.date)) page.append(renderScheduleEventDetail(state.selectedScheduleEvent));
-  const details = el('section', 'card day-details'); details.append(sectionTitle(fmtDate(state.selectedDate), 'SELECTED DAY'));
+  // One immutable view of this week per mount. New portal data, planner edits or account
+  // changes still go through render(); a day tap needs only the already-sorted day's rows.
+  const byDate = new Map(dates.map(date => [date, localAgenda(date, state.week.data)] as const));
+  const calendar = scheduleView === 'periods' ? renderPeriodGrid(weekStart, byDate) : renderDayCalendar(weekNo, dates, byDate);
+  page.append(calendar);
+  let eventDetail = state.selectedScheduleEvent?.date === state.selectedDate
+    ? renderScheduleEventDetail(state.selectedScheduleEvent) : null;
+  if (eventDetail) page.append(eventDetail);
+  const details = el('section', 'card day-details');
+  const dayHeading = sectionTitle(fmtDate(state.selectedDate), 'SELECTED DAY'); details.append(dayHeading);
   const addForm = el('form', 'planner-form'); addForm.dataset.form = 'planner';
   const eventName = el('input'); eventName.name = 'name'; eventName.required = true; eventName.maxLength = 120; eventName.placeholder = '添加本地日程'; eventName.setAttribute('aria-label', '日程名称');
-  const eventDate = el('input'); eventDate.type = 'date'; eventDate.name = 'dateIso'; eventDate.required = true; eventDate.value = state.selectedDate;
+  const eventDate = el('input'); eventDate.type = 'date'; eventDate.name = 'dateIso'; eventDate.required = true; eventDate.defaultValue = state.selectedDate;
   const eventStart = el('input'); eventStart.type = 'time'; eventStart.name = 'start'; eventStart.required = true; eventStart.value = '08:00';
   const eventEnd = el('input'); eventEnd.type = 'time'; eventEnd.name = 'end'; eventEnd.required = true; eventEnd.value = '09:00';
   const eventRoom = el('input'); eventRoom.name = 'room'; eventRoom.maxLength = 120; eventRoom.placeholder = '地点（可选）';
@@ -557,14 +577,59 @@ function renderSchedule(): HTMLElement {
     const official = button('在门户日程中添加（含提醒/重复）', 'official-calendar', 'button quiet');
     official.dataset.action = 'service:official-calendar'; official.dataset.name = '门户日程（官方）'; official.dataset.url = 'https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu'; details.append(official);
   }
-  const agenda = selectedWeekRows(); if (!agenda.length) details.append(emptyState('当天没有课程或考试', '仅展示门户真实返回的行程；你也可以添加本地日程。'));
-  else { const list = el('ol', 'agenda-list'); for (const { slot, plannerEventId } of agenda.sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)) {
+  let dayAgenda = renderDayAgenda(byDate.get(state.selectedDate) ?? []);
+  details.append(dayAgenda); page.append(details);
+
+  function selectInWeek(date: string, occurrence: CourseOccurrence | null = null): void {
+    const rows = byDate.get(date);
+    if (!rows) return;
+    if (date !== state.selectedDate) {
+      // Follow the selected day unless the draft already has a different date.
+      const followsDay = eventDate.value === eventDate.defaultValue;
+      eventDate.defaultValue = date;
+      if (followsDay) eventDate.value = date;
+      state.selectedDate = date; dateInput.value = date;
+      for (const head of calendar.querySelectorAll<HTMLElement>('.day-head, .schedule-day-header')) {
+        const selected = head.dataset.date === date;
+        if (head.getAttribute('aria-pressed') === String(selected)) continue;
+        head.setAttribute('aria-pressed', String(selected));
+        head.closest('.calendar-day')?.classList.toggle('selected', selected);
+      }
+      dayHeading.querySelector('h2')!.textContent = fmtDate(date);
+      const nextAgenda = renderDayAgenda(rows); dayAgenda.replaceWith(nextAgenda); dayAgenda = nextAgenda;
+    }
+    if (occurrence !== state.selectedScheduleEvent) {
+      state.selectedScheduleEvent = occurrence;
+      eventDetail?.remove();
+      eventDetail = occurrence ? renderScheduleEventDetail(occurrence) : null;
+      if (eventDetail) details.before(eventDetail);
+    }
+  }
+  calendar.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-date]') : null;
+    const date = target?.dataset.date;
+    if (!target || !date) return;
+    if (target.dataset.scheduleEvent) {
+      selectInWeek(date, byDate.get(date)?.[Number(target.dataset.eventIndex)] ?? null);
+      target.focus({ preventScroll: true });
+    } else selectInWeek(date);
+  });
+  dateInput.addEventListener('change', () => {
+    if (byDate.has(dateInput.value)) { selectInWeek(dateInput.value); return; }
+    if (selectScheduleDate(dateInput.value)) {
+      if (state.mode === 'live') void loadWeek(); else render();
+    }
+  });
+  return page;
+}
+function renderDayAgenda(agenda: readonly CourseOccurrence[]): HTMLElement {
+  if (!agenda.length) return emptyState('当天没有课程或考试', '仅展示门户真实返回的行程；你也可以添加本地日程。');
+  const list = el('ol', 'agenda-list'); for (const { slot, plannerEventId } of agenda) {
     const row = el('li'); row.append(el('time', '', `${hm(slot.startMinutes)}—${hm(slot.endMinutes)}`), el('strong', '', slot.name), el('span', '', slot.room || '地点待定'), el('small', '', slot.teacher || (slot.kind === 'exam' ? '考试安排' : slot.kind === 'custom' ? '本地日程' : '课程')));
     const source = plannerEventId ? state.events.find(event => event.id === plannerEventId) : null;
     if (source?.deletable) { const remove = button('删除', 'delete-event', 'text-link'); remove.dataset.id = source.id; row.append(remove); }
     list.append(row);
-  } details.append(list); }
-  page.append(details); return page;
+  } return list;
 }
 function renderScheduleEventDetail(occurrence: CourseOccurrence): HTMLElement {
   const card = el('section', 'card schedule-event-detail'); card.setAttribute('aria-label', '课程详情');
@@ -579,18 +644,19 @@ function renderScheduleEventDetail(occurrence: CourseOccurrence): HTMLElement {
   else card.append(el('p', 'safe-note', '课程安排来自门户课表。'));
   return card;
 }
-function renderDayCalendar(weekNo: number, dates: readonly string[], all: readonly CourseOccurrence[]): HTMLElement {
+type WeekAgenda = ReadonlyMap<string, readonly CourseOccurrence[]>;
+function renderDayCalendar(weekNo: number, dates: readonly string[], byDate: WeekAgenda): HTMLElement {
   const grid = el('section', 'week-grid card'); grid.setAttribute('aria-label', `第 ${weekNo} 周课程日历`);
   dates.forEach(date => {
     const day = el('section', `calendar-day${date === state.selectedDate ? ' selected' : ''}${date === isoDate(new Date()) ? ' today' : ''}`); day.dataset.date = date;
     const head = button('', 'schedule-select-date', 'day-head'); head.dataset.date = date; head.setAttribute('aria-label', fmtDate(date)); head.setAttribute('aria-pressed', String(date === state.selectedDate)); head.append(el('small', '', ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T12:00:00`).getDay()]), el('strong', '', String(Number(date.slice(8)))), ...(isHoliday(date) ? [el('em', 'holiday-label', '休')] : [])); day.append(head);
-    const rows = all.filter(item => item.date === date).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
+    const rows = byDate.get(date) ?? [];
     if (!rows.length) day.append(el('span', 'day-empty', '—')); else for (const [eventIndex, row] of rows.slice(0, 3).entries()) { const tile = button('', 'schedule-day-event', `course-tile ${row.slot.kind}`); tile.dataset.scheduleEvent = 'true'; tile.dataset.date = date; tile.dataset.eventIndex = String(eventIndex); tile.setAttribute('aria-label', `${row.slot.name}, ${hm(row.slot.startMinutes)}–${hm(row.slot.endMinutes)}, ${row.slot.room || '地点待定'}`); tile.append(el('strong', '', row.slot.name), el('small', '', `${hm(row.slot.startMinutes)} · ${row.slot.room}`)); day.append(tile); }
     day.setAttribute('aria-label', `${fmtDate(date)}，${rows.length} 项安排`); grid.append(day);
   });
   return grid;
 }
-function renderPeriodGrid(weekStart: string, occurrences: readonly CourseOccurrence[]): HTMLElement {
+function renderPeriodGrid(weekStart: string, byDate: WeekAgenda): HTMLElement {
   const wrap = el('div', 'schedule-grid-scroll card');
   const grid = el('section', 'schedule-grid'); grid.setAttribute('aria-label', '按周次展示的节次课表');
   const today = isoDate(new Date());
@@ -609,7 +675,7 @@ function renderPeriodGrid(weekStart: string, occurrences: readonly CourseOccurre
     periods.append(row);
   }
   grid.append(periods);
-  for (const date of mondayToSunday) grid.append(renderPeriodDay(date, occurrences.filter(item => item.date === date)));
+  for (const date of mondayToSunday) grid.append(renderPeriodDay(date, byDate.get(date) ?? []));
   const now = new Date(), minute = now.getHours() * 60 + now.getMinutes();
   if (mondayToSunday.includes(today) && minute >= periodStarts[0] && minute <= periodEnds.at(-1)!) {
     const index = periodOf(minute) - 1, within = index % 2;
@@ -619,9 +685,8 @@ function renderPeriodGrid(weekStart: string, occurrences: readonly CourseOccurre
   }
   wrap.append(grid); return wrap;
 }
-function renderPeriodDay(date: string, occurrences: readonly CourseOccurrence[]): HTMLElement {
+function renderPeriodDay(date: string, rows: readonly CourseOccurrence[]): HTMLElement {
   const column = el('div', `schedule-day-column${date === isoDate(new Date()) ? ' today' : ''}`); column.dataset.date = date;
-  const rows = [...occurrences].sort((a, b) => a.slot.startMinutes - b.slot.startMinutes);
   if (!rows.length && isHoliday(date)) column.append(el('span', 'schedule-holiday', '假期'));
   const laneEnds: number[] = [];
   for (const [index, { slot }] of rows.entries()) {
@@ -652,8 +717,8 @@ function renderServices(): HTMLElement {
   const controls = el('div', 'directory-controls'); const query = el('label', 'directory-search'); query.append(el('span', '', '⌕')); const input = el('input'); input.type = 'search'; input.dataset.search = 'true'; input.value = state.query; input.placeholder = '搜索服务名称或分类'; input.setAttribute('aria-label', '筛选校园服务目录'); query.append(input); controls.append(query); page.append(controls);
   const hot = renderHotSearches(); if (hot) page.append(hot);
   page.append(renderCategoryChips());
-  const rows = filteredServices(); const count = el('p', 'result-meta', `门户目录与本地专题 · ${rows.length} 项`); page.append(count);
-  page.append(createServiceResults('directory-grid')); return page;
+  const rows = filteredServices(); const count = el('p', 'result-meta', resultSummary(rows.length)); page.append(count);
+  page.append(createServiceResults('directory-grid', rows)); return page;
 }
 function renderLearning(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('LEARNING DESK', '学习任务', '课程平台需要各自的官方登录。仅在你主动选择同步后，读取对应页面的固定信息。'));
@@ -776,7 +841,7 @@ function renderCardPage(): HTMLElement {
   if (state.mode === 'live' && state.card.data) {
     for (const warning of state.card.data.warnings) page.append(el('p', 'inline-error', warning));
   }
-  const snapshot = state.mode === 'demo' ? createDemoSnapshot().dataCards : listData<DataCard>(state.dashboard.data?.dataCards, []);
+  const snapshot = state.mode === 'demo' ? demoDataCards : listData<DataCard>(state.dashboard.data?.dataCards, []);
   const balance = state.card.data?.balance;
   const balanceCard = el('section', 'card balance-panel'); balanceCard.append(el('span', 'eyebrow', 'WALLET BALANCE'), el('h2', '', '主钱包余额'));
   if (state.card.status === 'loading' && state.mode === 'live') balanceCard.append(loadingState('正在读取余额…'));
@@ -872,6 +937,7 @@ function renderSettings(): HTMLElement {
   if (state.local?.syncError) page.append(el('div', 'notice error', `会话资料同步提示：${state.local.syncError}`)); return page;
 }
 function render(scrollTop = window.scrollY): void {
+  virtualDirectory = null;
   document.documentElement.dataset.theme = effectiveTheme(); document.documentElement.dataset.themeMode = state.theme;
   document.documentElement.dataset.mode = state.mode; document.documentElement.dataset.accent = state.accent;
   document.documentElement.dataset.reducedMotion = String(state.reducedMotion); document.documentElement.dataset.textScale = state.largeText ? 'large' : 'normal';
@@ -888,7 +954,10 @@ function render(scrollTop = window.scrollY): void {
   } else {
     const initialShell = el('div', 'app-shell'); initialShell.append(rail, column, nav); app.replaceChildren(initialShell);
   }
-  window.scrollTo({ top: scrollTop, behavior: 'instant' }); refreshLearningResults(); refreshVisibleServiceResults();
+  // Measure the attached grid and install its spacers before restoring a saved scroll position.
+  refreshServiceViewport();
+  window.scrollTo({ top: scrollTop, behavior: 'instant' }); refreshLearningResults();
+  scheduleServiceWindowRefresh();
 }
 async function refreshDashboard(): Promise<void> {
   if (!desktop || !liveReady()) { if (!desktop) notice('请在桌面应用连接学校账户后刷新门户数据。'); return; }
@@ -1175,6 +1244,7 @@ function selectScheduleDate(raw: string): boolean {
       const cached = state.local?.data?.weekCache?.[weekStartOf(week)] ?? state.local?.data?.weekCache?.[String(week)];
       state.week = state.mode === 'live' && cached ? { status: 'ready', data: parseWeekOccurrences(cached), error: '' } : resource();
     }
+    if (date !== state.selectedDate) state.selectedScheduleEvent = null;
     state.weekNumber = week; state.selectedDate = date;
     return true;
   } catch { notice('请选择有效日期。', 'error'); return false; }
@@ -1190,8 +1260,8 @@ function toggleDemo(): void {
 app.addEventListener('keydown', event => {
   if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('.virtual-service-grid [data-catalog-item][data-result-index]')) return;
   const grid = event.target.closest<HTMLElement>('.virtual-service-grid');
-  if (!grid) return;
-  const rows = filteredServices(), columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
+  if (!grid || !virtualDirectory || grid !== virtualDirectory.grid) return;
+  const rows = virtualDirectory.rows, columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
   const current = Number(event.target.dataset.resultIndex);
   const tabTarget = event.key === 'Tab' ? current + (event.shiftKey ? -1 : 1) : -1;
   if (tabTarget >= 0 && tabTarget < rows.length) { event.preventDefault(); focusVirtualService(tabTarget, grid, rows); return; }
@@ -1208,21 +1278,14 @@ app.addEventListener('input', event => {
   if (target instanceof HTMLInputElement && target.dataset.learningSearch) { state.learningQuery = target.value; refreshLearningResults(); return; }
   if (!(target instanceof HTMLInputElement) || !target.dataset.search) return;
   if (event instanceof InputEvent && event.isComposing) return;
-  state.query = target.value; syncSearchInputs(); const selection = target.selectionStart; refreshVisibleServiceResults(); target.focus(); if (selection !== null) target.setSelectionRange(selection, selection);
+  state.query = target.value; syncSearchInputs(); const selection = target.selectionStart; refreshServiceFilters(); target.focus(); if (selection !== null) target.setSelectionRange(selection, selection);
 });
 app.addEventListener('compositionend', event => {
   const target = event.target; if (!(target instanceof HTMLInputElement) || !target.dataset.search) return;
-  state.query = target.value; syncSearchInputs(); refreshVisibleServiceResults(); target.focus(); target.setSelectionRange(target.value.length, target.value.length);
+  state.query = target.value; syncSearchInputs(); refreshServiceFilters(); target.focus(); target.setSelectionRange(target.value.length, target.value.length);
 });
-function selectScheduleEvent(element: HTMLElement): void {
-  if (!element.dataset.date || element.dataset.eventIndex === undefined) return;
-  state.selectedDate = element.dataset.date; const index = Number(element.dataset.eventIndex);
-  state.selectedScheduleEvent = localAgenda(state.selectedDate, state.week.data).sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)[index] ?? null; render();
-  app.querySelector<HTMLElement>(`[data-schedule-event][data-date="${state.selectedDate}"][data-event-index="${index}"]`)?.focus({ preventScroll: true });
-}
 app.addEventListener('change', event => {
   const target = event.target;
-  if (target instanceof HTMLInputElement && target.dataset.scheduleDate) { if (selectScheduleDate(target.value)) { if (state.mode === 'live') void loadWeek(); else render(); } return; }
   if (target instanceof HTMLInputElement && target.dataset.remember) { state.remember = target.checked; return; }
   if (target instanceof HTMLInputElement && target.dataset.setting === 'vpn') { state.vpnOn = target.checked; render(); return; }
   if (target instanceof HTMLInputElement && target.dataset.setting === 'reducedMotion') { state.reducedMotion = target.checked; render(); return; }
@@ -1241,14 +1304,11 @@ app.addEventListener('submit', event => {
 });
 app.addEventListener('click', async event => {
   const target = event.target; if (!(target instanceof Element)) return;
-  const scheduleEvent = target.closest<HTMLElement>('[data-schedule-event]');
-  if (scheduleEvent) { selectScheduleEvent(scheduleEvent); return; }
-  const day = target.closest<HTMLElement>('[data-date]'); if (day?.dataset.date) { state.selectedDate = day.dataset.date; state.selectedScheduleEvent = null; render(); return; }
   const nav = target.closest<HTMLElement>('[data-action]'); if (!nav) return;
   const action = nav.dataset.action ?? '';
   if (action.startsWith('go:')) { const page = action.slice(3) as Page; if (['home','schedule','services','learning','grades','card','settings','more'].includes(page)) go(page); return; }
-  if (action.startsWith('category:')) { state.category = action.slice(9); refreshVisibleServiceResults(); return; }
-  if (action.startsWith('hot-search:')) { state.query = action.slice(11); syncSearchInputs(); refreshVisibleServiceResults(); return; }
+  if (action.startsWith('category:')) { state.category = action.slice(9); refreshServiceFilters(); return; }
+  if (action.startsWith('hot-search:')) { state.query = action.slice(11); syncSearchInputs(); refreshServiceFilters(); return; }
   if (action === 'smart-search') { await openService('学校智慧搜索', smartSearchUrl(state.query)); return; }
   if (action.startsWith('service:')) { await openService(nav.dataset.name ?? action.slice(8), nav.dataset.url ?? ''); return; }
   if (action.startsWith('learning-platform:')) { const platform = action.slice(18) as LearningPlatform; if (['cg', 'mooc', 'chaoxing'].includes(platform)) { state.learningPlatform = platform; render(); } return; }

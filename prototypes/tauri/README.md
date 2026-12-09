@@ -42,7 +42,9 @@ node ../../tools/test_learning_bridges.mjs
 NEU_PREVIEW_URL=http://127.0.0.1:1422 node tools/smoke-ui.cjs
 ```
 
-以上共用前端检查在 Linux CI 执行。桌面原生测试脚本随远程桌面分支归档。应用标识 `cn.neu.portal.desktop` 保留，以维持移动端已安装应用与设备会话的连续性。
+要复测课表同周切日性能，可在构建后的本地预览地址上运行 `NEU_PREVIEW_URL=<预览地址> node tools/perf-schedule.cjs`。脚本使用离线课表，记录点击日期时新建的 DOM 元素、同步事件耗时，以及同周切日产生的周课表请求数；这些数据不代表真机帧率。
+
+构建、领域测试与 UI 冒烟检查在 Linux CI 执行。桌面原生测试脚本随远程桌面分支归档。应用标识 `cn.neu.portal.desktop` 保留，以维持移动端已安装应用与设备会话的连续性。
 
 `NEU_ANDROID_SERIAL=emulator-5554 bash tools/run-mobile-smoke.sh` 安装 Android APK，运行原生 WebView 拦截夹具与独立 Rust 公开 HTTPS 请求；脚本只接受明确指定的隔离模拟器。末尾的 `tools/smoke-mobile-lifecycle.cjs` 验证两次 Home/前台恢复保持相同进程、相同文档和可用 Rust IPC，再验证系统 force-stop 后的冷启动。它按正常应用 PID 保存并检查致命日志，完整仪器/系统日志另行保留；force-stop 是系统主动终止，不作为优雅退出或 Activity 销毁稳定性的证明。`tools/run-ios-smoke.sh` 在一次性 macOS CI runner 创建新模拟器，验证安装、稳定进程、主页面 DOM 就绪和非空白截图，结束删除该模拟器。就绪诊断仅在测试进程显式设置 `NEU_IOS_STARTUP_DIAGNOSTICS=1` 时执行固定 DOM 检查，不记录页面文本或凭据。截图检查只排除空白画面，不代替业务操作验收。
 

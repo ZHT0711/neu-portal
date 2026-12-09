@@ -74,6 +74,16 @@ const percentile = (values, p) => [...values].sort((a, b) => a - b)[Math.ceil(va
     const relevantResults = Number(await page.locator('.directory-grid').getAttribute('data-total-results'));
     assert.ok(relevantResults > 0 && relevantResults < 1000, `unexpected relevant match count: ${relevantResults}`);
     await measure('');
+    // Re-entering the same filter after an empty result must remount its matching window.
+    await page.locator('.directory-grid [data-catalog-item]').first().focus();
+    await measure('synthetic app 42');
+    assert.match(await page.locator('.directory-grid [data-catalog-item]').first().getAttribute('data-name'), /synthetic app 42/i, 'a filter change must not reuse an unrelated focused card at the same index');
+    await measure('');
+    await measure('unmatched-viewport-regression');
+    await measure('');
+    assert.equal(Number(await page.locator('.directory-grid').getAttribute('data-total-results')), totalResults);
+    assert.ok(await page.locator('.directory-grid [data-catalog-item]').count() > 0, 'clearing an empty result restores cards even if their previous window key is identical');
+    assert.equal(await page.locator('.directory-grid .catalog-empty').count(), 0);
     const first = page.locator('.directory-grid [data-catalog-item]').first();
     await first.focus();
     await page.keyboard.press('ArrowDown');
