@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { CourseOccurrence } from './domain/models.ts';
-import type { GradeSemester } from './domain/grades.ts';
-import type { CardState } from './domain/card.ts';
+import type { CourseOccurrence } from '../domain/models.ts';
+import type { GradeSemester } from '../domain/grades.ts';
+import type { CardState } from '../domain/card.ts';
 
 /* Parent-side contract: exact command names, camelCase arguments, and resolved JSON shapes. */
 export type AccessMode = 'auto' | 'direct' | 'webvpn';
@@ -17,7 +17,7 @@ type AuthOutcome = string | { requiresSecondAuth?: boolean; message?: string };
 interface AuthResult { result: AuthOutcome; state: LocalState }
 export type CaptchaResult = string;
 export type SmsResult = { maskedPhone?: string };
-type BrowserDataResult = { learning?: unknown; balance?: CardState['balance']; bills?: import('./domain/card.ts').CardBill[] | null; month?: string; truncated?: boolean; warnings?: string[] };
+type BrowserDataResult = { learning?: unknown; balance?: CardState['balance']; bills?: import('../domain/card.ts').CardBill[] | null; month?: string; truncated?: boolean; warnings?: string[] };
 interface InvokeContract {
   load_local_state: { args: undefined; result: LocalState };
   portal_dashboard: { args: undefined; result: PortalDashboard };
@@ -40,3 +40,5 @@ interface InvokeContract {
 export async function call<K extends keyof InvokeContract>(command: K, ...args: InvokeContract[K]['args'] extends undefined ? [] : [InvokeContract[K]['args']]): Promise<InvokeContract[K]['result']> {
   return invoke<InvokeContract[K]['result']>(command, args[0] as InvokeContract[K]['args']);
 }
+
+export { isTauri } from '@tauri-apps/api/core';

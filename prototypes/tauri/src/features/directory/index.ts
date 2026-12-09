@@ -1,5 +1,6 @@
-import { el, button, heading, sectionTitle, emptyState } from '../elements.ts';
-import { createDirectoryModel, services, type DirectoryState, type Service } from './model.ts';
+import { services, type Service } from '../../shared/catalog.ts';
+import { el, button, heading, sectionTitle, emptyState } from '../../ui/elements.ts';
+import { createDirectoryModel, type DirectoryState } from './model.ts';
 import { serviceButton } from './cards.ts';
 import { createVirtualGrid } from './virtual-grid.ts';
 

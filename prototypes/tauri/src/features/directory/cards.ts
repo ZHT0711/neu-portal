@@ -1,6 +1,5 @@
-import { button, el } from '../elements.ts';
+import { button, el, serviceGlyph } from '../../ui/elements.ts';
 
-export function serviceGlyph(category: string): string { return /学习|教学/.test(category) ? '知' : /财务/.test(category) ? '账' : /生活/.test(category) ? '园' : /科研/.test(category) ? '研' : /办公/.test(category) ? '事' : '东'; }
 export function serviceButton(service: { name: string; category: string; url: string; desc?: string; appId?: string; visits?: number }, compact = false): HTMLButtonElement {
   const item = button('', `service:${service.name}`, `service-card${compact ? ' compact' : ''}`); item.dataset.name = service.name; item.dataset.url = service.url; item.dataset.catalogItem = 'true'; item.dataset.category = service.category;
   item.dataset.searchText = `${service.name} ${service.desc ?? ''} ${service.category}`.toLocaleLowerCase('zh-CN');

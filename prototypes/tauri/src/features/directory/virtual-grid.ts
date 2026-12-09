@@ -1,6 +1,6 @@
-import { el } from '../elements.ts';
+import { el } from '../../ui/elements.ts';
 import { serviceButton } from './cards.ts';
-import type { Service } from './model.ts';
+import type { Service } from '../../shared/catalog.ts';
 
 /** Owns the mounted result window, keyboard focus and pending scroll/resize frame. */
 export function createVirtualGrid(serviceEmptyState: () => HTMLElement) {

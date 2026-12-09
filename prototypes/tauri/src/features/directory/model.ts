@@ -1,8 +1,8 @@
-import catalog from '../../services.json';
+import { services, type Service } from '../../shared/catalog.ts';
 import { demoApps, demoServices, demoHotSearches } from '../../demo/index.ts';
 import { appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, createServiceSearchIndex, searchIndexedServices, type ServiceSearchIndex } from '../../domain/index.ts';
-import type { PortalDashboard } from '../../ipc.ts';
-import type { Page } from '../elements.ts';
+import type { PortalDashboard } from '../../platform/native.ts';
+import type { Page } from '../../state/routes.ts';
 
 export interface DirectoryState {
   readonly page: Page;
@@ -11,9 +11,6 @@ export interface DirectoryState {
   readonly category: string;
   readonly dashboard: { readonly data: PortalDashboard | null };
 }
-
-export type Service = { name: string; url: string; category: string; kind: '应用' | '服务'; desc?: string; visits?: number; appId?: string; mobileUrl?: string; iconUrl?: string };
-export const services = catalog as Service[];
 
 function serviceCatalog(rawApps: unknown): Service[] {
   const base = services.map(({ kind, ...service }) => createPortalApp(service));
