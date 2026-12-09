@@ -156,10 +156,14 @@ function dashboardFieldIsStale(field: string): boolean {
   const stale = state.dashboard.data?.staleFields;
   return Array.isArray(stale) && stale.includes(field);
 }
+let pageVisit = 0;
 function go(page: Page): void {
   const previous = state.page;
+  // Reselecting the current tab scrolls it to the top; it isn't a refresh.
+  if (page === previous) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+  pageVisit++;
   pageScrollPositions[previous] = window.scrollY;
-  state.page = page; state.mobileMore = false; render(previous === page ? 0 : pageScrollPositions[page] ?? 0);
+  state.page = page; state.mobileMore = false; render(pageScrollPositions[page] ?? 0);
   if (state.mode !== 'live' || !liveReady()) return;
   if (page === 'home') { void refreshDashboard(); void loadWeek(); }
   else if (page === 'schedule') void loadWeek();
@@ -971,7 +975,9 @@ async function refreshDashboard(): Promise<void> {
     if (!isCurrentAccountRequest(epoch, scope, 'dashboard', generation)) return;
     state.dashboard.status = 'error'; state.dashboard.error = errText(error);
   }
-  render();
+  // The data remains available on navigation. Don't replace an unrelated page
+  // (and its live form controls) just because a background request completed.
+  if (['home', 'services', 'card', 'settings'].includes(state.page)) render();
 }
 async function loadWeek(): Promise<void> {
   if (!desktop || !liveReady()) { render(); return; }
@@ -987,7 +993,17 @@ async function loadWeek(): Promise<void> {
     if (!isCurrentAccountRequest(epoch, scope, key, generation)) return;
     state[key].status = 'error'; state[key].error = errText(error);
   }
-  render();
+  if (state.page === (key === 'todayWeek' ? 'home' : 'schedule')) render();
+}
+async function refreshSessionPage(request: number): Promise<void> {
+  if (state.page === 'home') {
+    const visit = pageVisit;
+    await refreshDashboard();
+    // Campus reads are serialized by the native session. Do not enqueue a
+    // week for another page/account after the home visit that requested it ended.
+    if (pageVisit === visit && isCurrentSessionRequest(request)) await loadWeek();
+  } else if (state.page === 'schedule') await loadWeek();
+  else if (state.page === 'grades') await loadGrades();
 }
 async function refreshLocal(): Promise<void> {
   if (!desktop) { notice('桌面认证与加密会话仅在 Windows Tauri 应用中启用。', 'info'); return; }
@@ -1000,11 +1016,7 @@ async function refreshLocal(): Promise<void> {
     if (!isCurrentSessionRequest(request)) return;
     hydrateLocal(incoming);
     state.notice = state.local?.syncError || (state.local?.hasSession ? '校园会话已安全刷新。' : '尚未发现有效会话，请在官方认证页完成登录。'); state.tone = state.local?.syncError ? 'error' : 'good';
-    if (state.local?.hasSession) {
-      if (state.page === 'home') { await refreshDashboard(); await loadWeek(); }
-      else if (state.page === 'schedule') await loadWeek();
-      else if (state.page === 'grades') await loadGrades();
-    }
+    if (state.local?.hasSession) await refreshSessionPage(request);
   } catch (error) {
     if (!isCurrentSessionRequest(request)) return;
     state.notice = errText(error); state.tone = 'error';
@@ -1372,9 +1384,7 @@ if (desktop) {
         const refreshed = await call('refresh_portal_session');
         if (!isCurrentSessionRequest(startupRequest)) return;
         hydrateLocal(refreshed); render();
-        if (state.page === 'home') { await refreshDashboard(); await loadWeek(); }
-        else if (state.page === 'schedule') await loadWeek();
-        else if (state.page === 'grades') await loadGrades();
+        await refreshSessionPage(startupRequest);
       } catch (error) {
         if (!isCurrentSessionRequest(startupRequest)) return;
         state.notice = `本机资料已显示，后台会话刷新未完成：${errText(error)}`; state.tone = 'error'; render();
