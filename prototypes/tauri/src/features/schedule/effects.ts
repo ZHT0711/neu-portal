@@ -38,7 +38,7 @@ export function createScheduleEffects(
       if (!isCurrentAccountRequest(epoch, scope, key, generation)) return;
       state[key].status = 'error'; state[key].error = errText(error);
     }
-    render();
+    if (state.page === (key === 'todayWeek' ? 'home' : 'schedule')) render();
   }
 
   async function persistEvents(events: PlannerEvent[]): Promise<void> {

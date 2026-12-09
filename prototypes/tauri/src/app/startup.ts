@@ -5,24 +5,22 @@ import type { AppState } from '../state/model.ts';
 import { errText } from '../shared/format.ts';
 
 interface Ports {
+  refreshSessionPage: (request: number) => Promise<void>;
   applyPreferences: (value: unknown) => void;
   desktop: boolean;
   hydrateLocal: (incoming: LocalState) => void;
   isCurrentSessionRequest: (epoch: number) => boolean;
   loadBrowserEvents: () => PlannerEvent[];
-  loadGrades: (fromBrowser?: boolean) => Promise<void>;
-  loadWeek: () => Promise<void>;
   nextSession: () => number;
-  refreshDashboard: () => Promise<void>;
   refreshSystemAccent: () => Promise<void>;
   render: (scrollTop?: number) => void;
   scheduleServiceWindowRefresh: () => void;
-  state: Pick<AppState, 'theme' | 'events' | 'loadingLocal' | 'page' | 'notice' | 'tone'>;
+  state: Pick<AppState, 'theme' | 'events' | 'loadingLocal' | 'notice' | 'tone'>;
   systemColorScheme: MediaQueryList;
 }
 
 export function startSession(
-  { applyPreferences, desktop, hydrateLocal, isCurrentSessionRequest, loadBrowserEvents, loadGrades, loadWeek, nextSession, refreshDashboard, refreshSystemAccent, render, scheduleServiceWindowRefresh, state, systemColorScheme }: Ports,
+  { applyPreferences, desktop, hydrateLocal, isCurrentSessionRequest, loadBrowserEvents, nextSession, refreshSessionPage, refreshSystemAccent, render, scheduleServiceWindowRefresh, state, systemColorScheme }: Ports,
 ) {
   try {
     const preferences = JSON.parse(readPreview('neu-workstation-preferences') ?? 'null') as unknown;
@@ -44,9 +42,7 @@ export function startSession(
           const refreshed = await call('refresh_portal_session');
           if (!isCurrentSessionRequest(startupRequest)) return;
           hydrateLocal(refreshed); render();
-          if (state.page === 'home') { await refreshDashboard(); await loadWeek(); }
-          else if (state.page === 'schedule') await loadWeek();
-          else if (state.page === 'grades') await loadGrades();
+          await refreshSessionPage(startupRequest);
         } catch (error) {
           if (!isCurrentSessionRequest(startupRequest)) return;
           state.notice = `本机资料已显示，后台会话刷新未完成：${errText(error)}`; state.tone = 'error'; render();

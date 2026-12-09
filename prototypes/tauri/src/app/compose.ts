@@ -67,8 +67,8 @@ export function startApp() {
   const { loadGrades } = createGradesEffects({ ...requestGuards, desktop, notice, render, state });
   const { renderCardPage } = createCardView({ listData, liveReady, state, withSource });
   const { cardAction } = createCardEffects({ ...requestGuards, desktop, notice, openService, render, state });
-  const { refreshLocal, openCas, clearSession, loadCaptcha, passwordAuth, requestSms, submitSms } = createAccountEffects({ desktop, hydrateLocal, isCurrentSessionRequest, loadGrades, loadWeek, nextSession, notice, refreshDashboard, render, resetAccountData, sessionNumber, setBusy, state });
-  const { go, toggleDemo } = createNavigation({ liveReady, loadGrades, loadWeek, nextSession, readScope, refreshDashboard, render, resetAccountData, state });
+  const { go, toggleDemo, refreshSessionPage } = createNavigation({ isCurrentSessionRequest, liveReady, loadGrades, loadWeek, nextSession, readScope, refreshDashboard, render, resetAccountData, state });
+  const { refreshLocal, openCas, clearSession, loadCaptcha, passwordAuth, requestSms, submitSms } = createAccountEffects({ desktop, hydrateLocal, isCurrentSessionRequest, nextSession, notice, refreshSessionPage, render, resetAccountData, sessionNumber, setBusy, state });
   const { renderHome } = createHomeView({ dashboardFieldIsStale, featuredServices, listData, liveReady, localAgenda, profile, renderCatalogSection, state, withSource });
   const { renderSchedule } = createScheduleView({ liveReady, loadWeek, localAgenda, render, selectDay, selectOccurrence, selectScheduleDate, state, withSource });
 
@@ -87,5 +87,5 @@ export function startApp() {
   registerCardActions({ actions, cardAction, render, state });
   registerSettingsActions({ actions, notice, saveSettings });
   bindEvents({ actions, addPlannerEvent, app, onDirectoryKeyDown, passwordAuth, refreshLearningResults, refreshServiceFilters, refreshSystemAccent, render, state, syncSearchInputs });
-  startSession({ applyPreferences, desktop, hydrateLocal, isCurrentSessionRequest, loadBrowserEvents, loadGrades, loadWeek, nextSession, refreshDashboard, refreshSystemAccent, render, scheduleServiceWindowRefresh, state, systemColorScheme });
+  startSession({ applyPreferences, desktop, hydrateLocal, isCurrentSessionRequest, loadBrowserEvents, nextSession, refreshSessionPage, refreshSystemAccent, render, scheduleServiceWindowRefresh, state, systemColorScheme });
 }

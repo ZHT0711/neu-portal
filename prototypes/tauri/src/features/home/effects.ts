@@ -7,7 +7,7 @@ interface Ports extends AccountReads {
   desktop: boolean;
   notice: (message: string, tone?: Tone) => void;
   render: (scrollTop?: number) => void;
-  state: Pick<AppState, 'dashboard'>;
+  state: Pick<AppState, 'dashboard' | 'page'>;
 }
 
 export function createHomeEffects({ beginAccountRequest, desktop, isCurrentAccountRequest, liveReady, notice, readEpoch, readScope, render, state }: Ports) {
@@ -23,7 +23,7 @@ export function createHomeEffects({ beginAccountRequest, desktop, isCurrentAccou
       if (!isCurrentAccountRequest(epoch, scope, 'dashboard', generation)) return;
       state.dashboard.status = 'error'; state.dashboard.error = errText(error);
     }
-    render();
+    if (['home', 'services', 'card', 'settings'].includes(state.page)) render();
   }
   return { refreshDashboard };
 }
