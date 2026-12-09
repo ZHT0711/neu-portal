@@ -1,5 +1,6 @@
 #[cfg(target_os = "android")]
 mod android_tls;
+mod account_data;
 mod auth;
 mod browser_data;
 #[cfg_attr(not(mobile), allow(dead_code))]
@@ -13,6 +14,7 @@ use mobile_session::{
     load_local_state, open_cas_login, open_service,
 };
 
+use account_data::{durable_non_account_data, merge_dashboard_data, merge_user_mutable_data};
 use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
@@ -1096,56 +1098,6 @@ async fn open_cas_login(window: WebviewWindow<Wry>, app: AppHandle) -> Result<()
         .map_err(|_| "无法载入学校 CAS 登录页".to_string())
 }
 
-fn durable_non_account_data(data: &Value) -> Value {
-    let Some(object) = data.as_object() else {
-        return json!({});
-    };
-    let mut kept = serde_json::Map::new();
-    for key in [
-        "preferences",
-        "events",
-        "localEvents",
-        "plannerEvents",
-        "appsCache",
-        "apps",
-    ] {
-        if let Some(value) = object.get(key) {
-            kept.insert(key.into(), value.clone());
-        }
-    }
-    if let Some(cache) = object.get("portalCache").and_then(Value::as_object) {
-        let mut public = serde_json::Map::new();
-        for key in ["apps", "news", "hotSearches"] {
-            if let Some(value) = cache.get(key) {
-                public.insert(key.into(), value.clone());
-            }
-        }
-        if !public.is_empty() {
-            kept.insert("portalCache".into(), Value::Object(public));
-        }
-    }
-    Value::Object(kept)
-}
-
-fn merge_user_mutable_data(current: &Value, incoming: &Value) -> Value {
-    let mut merged = current.as_object().cloned().unwrap_or_default();
-    if let Some(preferences) = incoming.get("preferences").and_then(Value::as_object) {
-        let mut retained = merged
-            .get("preferences")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        for (key, value) in preferences {
-            retained.insert(key.clone(), value.clone());
-        }
-        merged.insert("preferences".into(), Value::Object(retained));
-    }
-    if let Some(events) = incoming.get("events").filter(|value| value.is_array()) {
-        merged.insert("events".into(), events.clone());
-    }
-    Value::Object(merged)
-}
-
 fn state_after_capture(previous: StoredState, cookies: Vec<StoredCookie>) -> StoredState {
     let old_auth: Vec<_> = previous
         .cookies
@@ -1538,36 +1490,6 @@ async fn save_data(
     Ok(LocalStateView::from(&state))
 }
 
-fn merge_dashboard_cache(state: &mut StoredState, fresh: Value) -> Value {
-    let mut data = state.data.as_object().cloned().unwrap_or_default();
-    let mut cache = data
-        .get("portalCache")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let mut output = fresh.as_object().cloned().unwrap_or_default();
-    let mut stale = Vec::new();
-    for field in [
-        "profile",
-        "apps",
-        "news",
-        "todos",
-        "dataCards",
-        "hotSearches",
-    ] {
-        if let Some(value) = output.get(field).cloned() {
-            cache.insert(field.into(), value);
-        } else if let Some(value) = cache.get(field).cloned() {
-            output.insert(field.into(), value);
-            stale.push(field);
-        }
-    }
-    output.insert("staleFields".into(), json!(stale));
-    data.insert("portalCache".into(), Value::Object(cache));
-    state.data = Value::Object(data);
-    Value::Object(output)
-}
-
 #[tauri::command]
 async fn portal_dashboard(window: WebviewWindow<Wry>, app: AppHandle) -> Result<Value, String> {
     trusted_local_main(&window)?;
@@ -1582,7 +1504,7 @@ async fn portal_dashboard(window: WebviewWindow<Wry>, app: AppHandle) -> Result<
         return Err("门户同步已取消".into());
     }
     let output = match fresh {
-        Ok(value) => merge_dashboard_cache(&mut state, value),
+        Ok(value) => merge_dashboard_data(&mut state.data, value),
         Err(error) => {
             let cache = state.data.get("portalCache").cloned().unwrap_or(json!({}));
             let mut value = cache.as_object().cloned().unwrap_or_default();

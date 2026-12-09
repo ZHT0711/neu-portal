@@ -10,6 +10,8 @@
 
 ## Tauri Android / iOS 客户端
 
+移动端的源码分层、如何新增功能和必跑检查见[应用架构与开发规范](docs/architecture/mobile.md)。
+
 当前开发版本位于 [prototypes/tauri](prototypes/tauri/README.md)，仅维护 Android 和 iOS。已接入门户首页、课表、服务、成绩、校园卡、学习任务、加密会话与原生服务浏览器；完整迁移验收见 [功能清单](outputs/tauri-parity-requirements.md)。编译与测试统一通过 [Tauri CI](.github/workflows/tauri-parity.yml) 执行。Windows 历史版本保存在远程归档分支，以下 Flutter 说明保留为迁移参考。
 
 本轮 Flutter 登录保持、选路与性能修复的验证记录见 [2026-12-02 修复记录](outputs/login-performance-20261202.md)。

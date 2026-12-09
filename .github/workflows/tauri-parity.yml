@@ -57,6 +57,7 @@ jobs:
       - name: Build shared mobile frontend and check domain behavior
         working-directory: prototypes/tauri
         run: |
+          npm run test:architecture
           npm run build
           node tools/test-domain.mjs
       - name: Install Chromium
@@ -174,6 +175,9 @@ jobs:
           toolchain: stable
           cache: true
           cache-workspaces: prototypes/tauri/src-tauri -> target
+      - name: Test native account data policy
+        working-directory: prototypes/tauri
+        run: npm run test:native-policy
       - name: Prepare simulator target
         run: |
           if [[ "$(uname -m)" == arm64 ]]; then

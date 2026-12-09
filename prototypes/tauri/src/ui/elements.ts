@@ -1,4 +1,5 @@
-export type Page = 'home' | 'schedule' | 'services' | 'learning' | 'grades' | 'card' | 'settings' | 'more';
+import type { Page } from '../state/routes.ts';
+
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -24,3 +25,5 @@ export function emptyState(title: string, detail: string, action?: string): HTML
   if (action?.startsWith('go:')) box.append(button('前往设置', action, 'text-link')); else if (action) box.append(button('重新读取', action, 'text-link')); return box;
 }
 export function loadingState(label: string): HTMLElement { const box = el('div', 'loading-state'); const dot = el('span', 'spinner'); dot.setAttribute('aria-hidden', 'true'); box.append(dot, el('span', '', label)); box.setAttribute('role', 'status'); return box; }
+export function metric(label: string, value: string, unit: string): HTMLElement { const box = el('div', 'metric'); box.append(el('span', '', label), el('strong', '', value), el('small', '', unit)); return box; }
+export function serviceGlyph(category: string): string { return /学习|教学/.test(category) ? '知' : /财务/.test(category) ? '账' : /生活/.test(category) ? '园' : /科研/.test(category) ? '研' : /办公/.test(category) ? '事' : '东'; }

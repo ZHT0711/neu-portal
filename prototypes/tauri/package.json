@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --strictPort --port 1420",
     "build": "tsc --noEmit && vite build",
+    "test:native-policy": "node tools/test-native-policy.mjs",
+    "test:architecture": "node tools/check-architecture.mjs",
+    "check:frontend": "npm run test:architecture && npm run build && node tools/test-domain.mjs",
     "test:ui": "node tools/smoke-ui.cjs",
     "tauri": "tauri"
   },
