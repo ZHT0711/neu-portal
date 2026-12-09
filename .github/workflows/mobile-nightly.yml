@@ -1,0 +1,128 @@
+name: Tauri mobile nightly
+
+on:
+  schedule:
+    - cron: '29 19 * * *' # 03:29 China time
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-nightly.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-mobile-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # Pre-merge checks test the proposed workflow, not arbitrary PR code.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - id: select
+        name: Select an immutable mobile source revision
+        run: |
+          set -euo pipefail
+          # Until Tauri is on the default branch, build ONLY this exact
+          # same-repository snapshot (Tauri parity run 47510195591).
+          # Never execute a moving draft PR head from a default-branch schedule.
+          if [[ -d prototypes/tauri ]]; then
+            test -f prototypes/tauri/package-lock.json
+            test -f prototypes/tauri/src-tauri/Cargo.lock
+            sha=$(git rev-parse --verify HEAD)
+          else
+            sha=20485be2e4ec9a9ab4cf66ccaf6e6a8dbf1eff5b
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Source: [$sha]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$sha)." >> "$GITHUB_STEP_SUMMARY"
+
+  mobile:
+    needs: source
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: android-arm64-debug, runner: ubuntu-24.04 }
+          - { platform: ios-simulator, runner: macos-latest }
+    defaults:
+      run:
+        shell: bash
+        working-directory: prototypes/tauri
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check source and shared frontend
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          npm ci
+          npm run build
+          node tools/test-domain.mjs
+          mkdir -p nightly
+          printf '%s\n' "$SOURCE_SHA" > nightly/SOURCE_SHA.txt
+      - name: Set up Java
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and inspect the ARM64 development APK
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add aarch64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          npm run tauri -- android build --ci --debug --target aarch64 --apk
+          apk=src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
+          grep -Eq '^lib/arm64-v8a/[^/]+\.so$' "$RUNNER_TEMP/apk-files"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" nightly/neu-portal-arm64-debug.apk
+      - name: Build, launch and package the iOS simulator app
+        if: runner.os == 'macOS'
+        run: |
+          case "$(uname -m)" in
+            arm64) target=aarch64-sim; rustup target add aarch64-apple-ios-sim ;;
+            x86_64) target=x86_64; rustup target add x86_64-apple-ios ;;
+            *) exit 1 ;;
+          esac
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          npm run tauri -- ios init --ci --skip-targets-install
+          npm run tauri -- ios build --ci --debug --target "$target"
+          bash tools/run-ios-smoke.sh
+          app=$(find src-tauri/gen/apple/build -type d -name '*.app' -path '*-sim/*' -print -quit)
+          test -n "$app"
+          ditto -c -k --keepParent "$app" nightly/neu-portal-ios-simulator.app.zip
+          unzip -tq nightly/neu-portal-ios-simulator.app.zip
+      - name: Record checksums
+        run: |
+          cd nightly
+          shasum -a 256 -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neu-portal-${{ matrix.platform }}-${{ needs.source.outputs.sha }}
+          path: prototypes/tauri/nightly/
+          retention-days: 7
+          if-no-files-found: error
