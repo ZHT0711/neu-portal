@@ -1,57 +1,19 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import './style.css';
-import catalog from './services.json';
-import { demoDataCards, demoExams, demoUser, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, demoServices, demoHotSearches, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
-import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, appEntryUrl, parsePortalApps, mergeDirectoryCatalog, createPortalApp, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, periodStarts, periodEnds, periodOf, endPeriodOf, isHoliday, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
+import { call, type AccessMode, type BrowserSource, type LearningSource, type LocalState, type PortalDashboard, type PortalWeek, type PortalGradeReport, type CaptchaResult, type SmsResult } from './ipc.ts';
+import { el, button, heading, sectionTitle, emptyState, loadingState, type Page } from './ui/elements.ts';
+import { createServiceDirectory } from './ui/directory/index.ts';
+import { services } from './ui/directory/model.ts';
+import { serviceGlyph } from './ui/directory/cards.ts';
+import { demoDataCards, demoExams, demoUser, demoNews, demoSchedule, demoSemesters, demoTodos, demoApps, anchorWeekNumber, anchorWeekStart } from './demo/index.ts';
+import { agendaForDate, createPlannerEvent, parsePlannerEvent, weekDates, weekNumberOf, weekStartOf, addDays, hm, isoDate, gradeStatistics, gradeScoreText, parsePortalUser, parseWeekOccurrences, userDisplayName, userDetails, learningPlatforms, smartSearchUrl, parseLearningReport, mergeLearningReport, learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel, parseCGReport, periodStarts, periodEnds, periodOf, endPeriodOf, isHoliday, type CourseOccurrence, type PlannerEvent, type PortalUser, type NewsItem, type TodoItem, type DataCard, type CGReport } from './domain/index.ts';
 import { parseGradeReport, mergeGradeReport, type GradeSemester } from './domain/grades.ts';
 import type { LearningReport, LearningPlatform } from './domain/learning.ts';
-import { createServiceSearchIndex, searchIndexedServices, type ServiceSearchIndex } from './domain/index.ts';
 import { cardMonthTotals, mergeCardReport, shiftCardMonth, type CardState } from './domain/card.ts';
 
-/* Parent-side contract: exact command names, camelCase arguments, and resolved JSON shapes. */
-type AccessMode = 'auto' | 'direct' | 'webvpn';
-type BrowserSource = 'cg' | 'mooc' | 'chaoxing' | 'ecard' | 'grades';
-type LearningSource = 'cg' | 'mooc' | 'chaoxing';
-type BrowserCollectionArgs = { label: string; target: BrowserSource | 'card'; args: Record<string, unknown> };
-interface PortalDashboard { profile?: unknown; news?: unknown; todos?: unknown; dataCards?: unknown; apps?: unknown; services?: unknown; hotSearches?: unknown; errors?: unknown; staleFields?: string[] }
-type PortalWeek = CourseOccurrence[];
-interface LocalCache { preferences?: Record<string, unknown>; portalCache?: PortalDashboard | null; weekCache?: Record<string, CourseOccurrence[]>; gradeCache?: PortalGradeReport | null; events?: unknown[] }
-interface LocalState { hasSession: boolean; profile: unknown; syncError?: string | null; data?: LocalCache | null; accessMode?: AccessMode; vpnOn?: boolean }
-interface PortalGradeReport { semesters: GradeSemester[]; failedTerms: string[]; termErrors?: Record<string, string> | string[] }
-type AuthOutcome = string | { requiresSecondAuth?: boolean; message?: string };
-interface AuthResult { result: AuthOutcome; state: LocalState }
-type CaptchaResult = string;
-type SmsResult = { maskedPhone?: string };
-type BrowserDataResult = { learning?: unknown; balance?: CardState['balance']; bills?: import('./domain/card.ts').CardBill[] | null; month?: string; truncated?: boolean; warnings?: string[] };
-interface InvokeContract {
-  load_local_state: { args: undefined; result: LocalState };
-  portal_dashboard: { args: undefined; result: PortalDashboard };
-  portal_week: { args: { startIso: string }; result: PortalWeek };
-  portal_grades: { args: undefined; result: PortalGradeReport };
-  authenticate_password: { args: { username: string; password: string; remember: boolean }; result: AuthResult };
-  second_auth_captcha: { args: undefined; result: CaptchaResult };
-  request_second_auth_sms: { args: { code: string }; result: void };
-  submit_second_auth_sms: { args: { code: string; remember: boolean }; result: AuthResult };
-  open_cas_login: { args: undefined; result: void };
-  capture_login_state: { args: undefined; result: LocalState };
-  refresh_portal_session: { args: undefined; result: LocalState };
-  open_service: { args: { name: string; url: string }; result: string };
-  set_access_mode: { args: { mode: AccessMode }; result: LocalState };
-  save_data: { args: { data: unknown }; result: LocalState };
-  get_system_accent: { args: undefined; result: { accent: string } };
-  clear_local_session: { args: undefined; result: LocalState };
-  collect_browser_data: { args: BrowserCollectionArgs; result: BrowserDataResult };
-}
-async function call<K extends keyof InvokeContract>(command: K, ...args: InvokeContract[K]['args'] extends undefined ? [] : [InvokeContract[K]['args']]): Promise<InvokeContract[K]['result']> {
-  return invoke<InvokeContract[K]['result']>(command, args[0] as InvokeContract[K]['args']);
-}
-
-type Page = 'home' | 'schedule' | 'services' | 'learning' | 'grades' | 'card' | 'settings' | 'more';
 type Mode = 'live' | 'demo';
 type Tone = 'info' | 'good' | 'error';
 type Resource<T> = { status: 'idle' | 'loading' | 'ready' | 'error'; data: T | null; error: string };
-type Service = { name: string; url: string; category: string; kind: '应用' | '服务'; desc?: string; visits?: number; appId?: string; mobileUrl?: string; iconUrl?: string };
-const services = catalog as Service[];
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const desktop = isTauri();
 const mobileDevice = /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -125,15 +87,6 @@ function hydrateLocal(incoming: LocalState): void {
   if (data?.gradeCache) state.grades = { status: 'ready', data: data.gradeCache, error: '' };
   if (Array.isArray(data?.events)) state.events = data.events.map(parsePlannerEvent).filter(event => event.id && event.name && /^\d{4}-\d{2}-\d{2}$/.test(event.dateIso));
 }
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
-function button(label: string, action: string, className = 'button'): HTMLButtonElement {
-  const result = el('button', className, label); result.type = 'button'; result.dataset.action = action; return result;
-}
 function fmtDate(value: string, options: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', weekday: 'long' }): string {
   const date = new Date(`${value}T12:00:00`); return Number.isNaN(+date) ? value : new Intl.DateTimeFormat('zh-CN', options).format(date);
 }
@@ -165,206 +118,11 @@ function go(page: Page): void {
   else if (page === 'schedule') void loadWeek();
   else if (page === 'grades') void loadGrades();
 }
-function heading(eyebrow: string, title: string, description: string): HTMLElement {
-  const box = el('header', 'page-heading'); box.append(el('span', 'eyebrow', eyebrow), el('h1', '', title), el('p', '', description)); return box;
-}
-function sectionTitle(title: string, caption: string, action?: { label: string; page: Page }): HTMLElement {
-  const row = el('div', 'section-heading'), copy = el('div'); copy.append(el('span', 'eyebrow', caption), el('h2', '', title)); row.append(copy);
-  if (action) { const more = button(action.label, `go:${action.page}`, 'text-link'); row.append(more); }
-  return row;
-}
-function serviceGlyph(category: string): string { return /学习|教学/.test(category) ? '知' : /财务/.test(category) ? '账' : /生活/.test(category) ? '园' : /科研/.test(category) ? '研' : /办公/.test(category) ? '事' : '东'; }
-function serviceButton(service: { name: string; category: string; url: string; desc?: string; appId?: string; visits?: number }, compact = false): HTMLButtonElement {
-  const item = button('', `service:${service.name}`, `service-card${compact ? ' compact' : ''}`); item.dataset.name = service.name; item.dataset.url = service.url; item.dataset.catalogItem = 'true'; item.dataset.category = service.category;
-  item.dataset.searchText = `${service.name} ${service.desc ?? ''} ${service.category}`.toLocaleLowerCase('zh-CN');
-  const icon = el('span', 'service-icon', serviceGlyph(service.category)); icon.setAttribute('aria-hidden', 'true');
-  const details = el('span', 'service-details'); details.append(el('strong', '', service.name), el('small', '', service.desc || service.category));
-  if (typeof service.visits === 'number' && service.visits > 0) details.append(el('small', 'service-visits', `${service.visits.toLocaleString('zh-CN')} 次访问`));
-  item.append(icon, details, el('span', 'service-arrow', '↗')); item.setAttribute('aria-label', `打开${service.name}，${service.category}`); return item;
-}
-function serviceCatalog(rawApps: unknown): Service[] {
-  const base = services.map(({ kind, ...service }) => createPortalApp(service));
-  const localTopics = demoServices.flatMap(section => section.entries.map(entry => createPortalApp({ ...entry, category: section.name })));
-  const localKinds = new Map(services.map(service => [service.name.trim().toLocaleLowerCase(), service.kind]));
-  const topicNames = new Set(localTopics.map(topic => topic.name.trim().toLocaleLowerCase()));
-  return mergeDirectoryCatalog(base, [...localTopics, ...parsePortalApps(rawApps)]).map(app => ({
-    ...app, url: appEntryUrl(app), kind: localKinds.get(app.name.trim().toLocaleLowerCase()) ?? (topicNames.has(app.name.trim().toLocaleLowerCase()) ? '服务' : '应用'),
-  }));
-}
-let dynamicServiceSource: unknown = Symbol('uninitialized-service-source');
-let dynamicServices: Service[] = services;
-let dynamicServiceIndex: ServiceSearchIndex<Service> = createServiceSearchIndex(services);
-let dynamicCategories: string[] = [];
-function indexedServiceCatalog(): Service[] {
-  const source = state.mode === 'demo' ? demoApps : state.dashboard.data?.apps;
-  if (source !== dynamicServiceSource) {
-    dynamicServiceSource = source;
-    dynamicServices = serviceCatalog(source);
-    dynamicServiceIndex = createServiceSearchIndex(dynamicServices);
-    const counts = new Map<string, number>();
-    for (const service of dynamicServices) if (service.category.trim()) counts.set(service.category, (counts.get(service.category) ?? 0) + 1);
-    dynamicCategories = ['全部', ...[...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, 'zh-CN'))];
-  }
-  return dynamicServices;
-}
-function categoriesForView(): string[] { indexedServiceCatalog(); return dynamicCategories; }
-function hotSearches(): string[] {
-  const raw = state.mode === 'demo' ? demoHotSearches : state.dashboard.data?.hotSearches;
-  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string' && !!item.trim()).slice(0, 8) : [];
-}
-function filteredServices(): readonly Service[] { return searchIndexedServices(dynamicServiceIndex, state.query, state.category === '全部' ? '' : state.category); }
-function renderCategoryChips(): HTMLElement {
-  const filters = el('div', 'category-chips');
-  for (const category of categoriesForView()) { const chip = button(category, `category:${category}`, `chip${state.category === category ? ' selected' : ''}`); chip.setAttribute('aria-pressed', String(state.category === category)); filters.append(chip); }
-  return filters;
-}
-function renderHotSearches(): HTMLElement | null {
-  const rows = hotSearches();
-  if (!rows.length) return null;
-  const box = el('div', 'hot-searches'); box.hidden = !!state.query.trim(); box.append(el('span', 'eyebrow', 'HOT SEARCHES'));
-  if (dashboardFieldIsStale('hotSearches')) box.append(el('p', 'safe-note', '热搜为上次成功读取的结果。'));
-  for (const term of rows) { const item = button(term, `hot-search:${term}`, 'chip'); item.setAttribute('aria-label', `搜索${term}`); box.append(item); }
-  return box;
-}
-// Only one page is mounted. Drop this reference on every full render (including account changes).
-let virtualDirectory: { grid: HTMLElement; rows: readonly Service[] } | null = null;
-function setVirtualResults(grid: HTMLElement, rows: readonly Service[]): void {
-  const focused = grid.querySelector<HTMLButtonElement>('[data-catalog-item]:focus');
-  if (focused) {
-    const index = Number(focused.dataset.resultIndex);
-    // An unfocused touch filter can leave focus on a card whose position now names another service.
-    if (virtualDirectory?.rows[index] !== rows[index]) focused.remove();
-  }
-  virtualDirectory = { grid, rows };
-  delete grid.dataset.windowKey;
-  grid.setAttribute('aria-label', `校园服务目录，共 ${rows.length} 项。方向键可浏览，Home 和 End 可跳转。`);
-  if (!rows.length) grid.replaceChildren(serviceEmptyState());
-}
-function renderServiceWindow(grid: HTMLElement, rows: readonly Service[]): void {
-  const total = rows.length;
-  if (!total) return;
-  const columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
-  const style = getComputedStyle(grid), gap = parseFloat(style.rowGap) || 0, pitch = parseFloat(style.getPropertyValue('--virtual-item-height')) + gap;
-  const gridTop = grid.getBoundingClientRect().top + window.scrollY;
-  const overscan = 3, totalRows = Math.ceil(total / columns);
-  const firstVisible = Math.max(0, Math.floor((window.scrollY - gridTop) / pitch));
-  const firstRow = Math.min(totalRows - 1, Math.max(0, firstVisible - overscan));
-  const lastRow = Math.min(totalRows, firstRow + Math.ceil(window.innerHeight / pitch) + overscan * 2);
-  const windowKey = `${columns}:${firstRow}:${lastRow}`;
-  if (grid.dataset.windowKey === windowKey) return;
-  grid.dataset.windowKey = windowKey;
-  const focused = grid.querySelector<HTMLButtonElement>('[data-catalog-item]:focus');
-  const focusedIndex = focused ? Number(focused.dataset.resultIndex) : -1;
-  const children: HTMLElement[] = [];
-  const spacer = (height: number): HTMLElement => {
-    const node = el('div', 'service-window-spacer'); node.style.height = `${Math.max(0, height)}px`; node.setAttribute('aria-hidden', 'true'); return node;
-  };
-  if (firstRow) children.push(spacer(firstRow * pitch - gap));
-  const begin = firstRow * columns, end = Math.min(total, lastRow * columns);
-  for (let index = begin; index < end; index++) {
-    const item = index === focusedIndex ? focused! : serviceButton(rows[index]!);
-    item.dataset.resultIndex = String(index); item.setAttribute('role', 'listitem');
-    item.setAttribute('aria-setsize', String(total)); item.setAttribute('aria-posinset', String(index + 1));
-    item.style.removeProperty('position'); item.style.removeProperty('inset-block-start'); item.style.removeProperty('inset-inline-start'); item.style.removeProperty('width');
-    children.push(item);
-  }
-  if (lastRow < totalRows) children.push(spacer((totalRows - lastRow) * pitch - gap));
-  if (focused && (focusedIndex < begin || focusedIndex >= end)) {
-    const row = Math.floor(focusedIndex / columns), column = focusedIndex % columns;
-    focused.style.position = 'absolute'; focused.style.insetBlockStart = `${row * pitch}px`;
-    focused.style.insetInlineStart = `calc(${column * 100 / columns}% + ${column ? gap / 2 : 0}px)`;
-    focused.style.width = `calc(${100 / columns}% - ${gap}px)`;
-    children.push(focused);
-  }
-  grid.replaceChildren(...children);
-  if (focused?.isConnected && focusedIndex >= 0) focused.focus({ preventScroll: true });
-}
-function focusVirtualService(index: number, grid: HTMLElement, rows: readonly Service[]): void {
-  if (index < 0 || index >= rows.length) return;
-  const columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
-  const row = Math.floor(index / columns), gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-  const pitch = parseFloat(getComputedStyle(grid).getPropertyValue('--virtual-item-height')) + gap;
-  const top = grid.getBoundingClientRect().top + window.scrollY + row * pitch;
-  const bottom = top + pitch;
-  if (top < window.scrollY) window.scrollTo({ top, behavior: 'instant' });
-  else if (bottom > window.scrollY + window.innerHeight) window.scrollTo({ top: bottom - window.innerHeight, behavior: 'instant' });
-  renderServiceWindow(grid, rows);
-  grid.querySelector<HTMLButtonElement>(`[data-result-index="${index}"]`)?.focus({ preventScroll: true });
-}
-function createServiceResults(className: string, matches: readonly Service[]): HTMLElement {
-  const grid = el('div', className), all = indexedServiceCatalog();
-  grid.dataset.totalResults = String(matches.length);
-  if (all.length > 300) {
-    grid.dataset.virtualized = 'true'; grid.classList.add('virtual-service-grid');
-    grid.setAttribute('role', 'list'); setVirtualResults(grid, matches);
-    return grid;
-  }
-  const matching = new Set(matches);
-  for (const service of all) { const item = serviceButton(service); item.hidden = !matching.has(service); grid.append(item); }
-  if (!matches.length) grid.append(serviceEmptyState());
-  return grid;
-}
-function serviceEmptyState(): HTMLElement {
-  const box = el('div', 'catalog-empty');
-  box.append(emptyState('没有匹配结果', '试试更短的关键词，或切换服务分类。'));
-  if (state.query.trim()) box.append(button(`在学校智慧搜索中查询“${state.query.trim()}”`, 'smart-search', 'button quiet'));
-  return box;
-}
-function serviceMatches(item: HTMLButtonElement, query: string): boolean {
-  return (state.category === '全部' || item.dataset.category === state.category) && (!query || (item.dataset.searchText ?? '').includes(query));
-}
-function updateCatalogEmpty(grid: HTMLElement, visible: number, query: string): void {
-  const empty = grid.querySelector('.catalog-empty');
-  if (!visible && !empty) grid.append(serviceEmptyState());
-  else if (visible && empty) empty.remove();
-  else if (empty && query) empty.querySelector('.button')?.replaceWith(button(`在学校智慧搜索中查询“${state.query.trim()}”`, 'smart-search', 'button quiet'));
-}
-function syncSearchInputs(): void {
-  const inputs = document.querySelectorAll<HTMLInputElement>('input[data-search="true"]');
-  for (const input of inputs) if (input.value !== state.query) input.value = state.query;
-}
-function refreshServiceFilters(): void {
-  if (state.page !== 'home' && state.page !== 'services') return;
-  const grid = document.querySelector<HTMLElement>(state.page === 'home' ? '.catalog-results' : '.directory-grid');
-  if (!grid) return;
-  const query = state.query.trim().toLocaleLowerCase('zh-CN');
-  let visible = 0;
-  if (virtualDirectory?.grid === grid) {
-    const matches = filteredServices();
-    setVirtualResults(grid, matches);
-    renderServiceWindow(grid, matches); visible = matches.length;
-  } else {
-    for (const item of grid.querySelectorAll<HTMLButtonElement>('[data-catalog-item]')) {
-      const matches = serviceMatches(item, query);
-      item.toggleAttribute('hidden', !matches);
-      if (matches) visible++;
-    }
-    updateCatalogEmpty(grid, visible, query);
-  }
-  grid.dataset.totalResults = String(visible);
-  const count = grid.parentElement?.querySelector<HTMLElement>('.result-meta');
-  if (count) count.textContent = resultSummary(visible);
-  const hot = grid.parentElement?.querySelector<HTMLElement>('.hot-searches'); if (hot) hot.hidden = !!query;
-  for (const chip of document.querySelectorAll<HTMLButtonElement>('.category-chips [data-action^="category:"]')) {
-    const selected = chip.dataset.action?.slice(9) === state.category;
-    chip.classList.toggle('selected', selected); chip.setAttribute('aria-pressed', String(selected));
-  }
-}
-let serviceWindowRefreshPending = false;
-function refreshServiceViewport(): void {
-  if (virtualDirectory) renderServiceWindow(virtualDirectory.grid, virtualDirectory.rows);
-}
-function scheduleServiceWindowRefresh(): void {
-  // Scroll and resize only change which rows are on-screen, never the search result set.
-  if (!virtualDirectory?.rows.length || serviceWindowRefreshPending) return;
-  serviceWindowRefreshPending = true;
-  requestAnimationFrame(() => { serviceWindowRefreshPending = false; refreshServiceViewport(); });
-}
-function searchBox(): HTMLElement {
-  const label = el('label', 'search-box'); label.append(el('span', 'search-symbol', '⌕'));
-  const input = el('input'); input.type = 'search'; input.value = state.query; input.placeholder = '搜索校园服务、课程与事务'; input.setAttribute('aria-label', '搜索校园服务'); input.setAttribute('role', 'searchbox'); input.dataset.search = 'true';
-  label.append(input, el('kbd', '', 'Ctrl K')); return label;
-}
+const {
+  searchBox, featuredServices, renderCatalogSection, renderServices, syncSearchInputs, refreshServiceFilters,
+  resetViewport, refreshServiceViewport, scheduleServiceWindowRefresh, onKeyDown: onDirectoryKeyDown,
+} = createServiceDirectory(state, dashboardFieldIsStale);
+
 function navItem(label: string, page: Page, glyph: string, mobile = false): HTMLButtonElement {
   const active = state.page === page || (page === 'more' && ['grades', 'card', 'settings'].includes(state.page));
   const item = button('', `go:${page}`, `${mobile ? 'mobile-nav-item' : 'rail-link'}${active ? ' active' : ''}`);
@@ -483,11 +241,6 @@ function timelineCard(): HTMLElement {
   }
   card.append(list); if (agenda.length > 5) card.append(el('p', 'muted small', `还有 ${agenda.length - 5} 项安排`)); return card;
 }
-function emptyState(title: string, detail: string, action?: string): HTMLElement {
-  const box = el('div', 'empty-state'); box.append(el('span', 'empty-mark', '—'), el('strong', '', title), el('p', '', detail));
-  if (action?.startsWith('go:')) box.append(button('前往设置', action, 'text-link')); else if (action) box.append(button('重新读取', action, 'text-link')); return box;
-}
-function loadingState(label: string): HTMLElement { const box = el('div', 'loading-state'); const dot = el('span', 'spinner'); dot.setAttribute('aria-hidden', 'true'); box.append(dot, el('span', '', label)); box.setAttribute('role', 'status'); return box; }
 function newsPanel(): HTMLElement {
   const panel = el('section', 'card news-panel'); panel.append(sectionTitle('校园快讯', 'CAMPUS JOURNAL', { label: '更多服务 →', page: 'services' }));
   if (dashboardFieldIsStale('news')) panel.append(el('p', 'safe-note', '当前显示的是上次成功读取的校园快讯。'));
@@ -501,24 +254,6 @@ function newsPanel(): HTMLElement {
 function hero(): HTMLElement {
   const box = el('section', 'welcome-hero'); const content = el('div', 'hero-copy'); content.append(el('span', 'hero-kicker', 'NORTHEASTERN UNIVERSITY · EST. 1923'), el('h1', '', state.mode === 'demo' ? '校园日常，\n从容展开。' : '一站抵达，\n东大日常。'), el('p', '', state.mode === 'demo' ? '下方带有离线示例标记的数据仅供界面预览，不代表你的账号或学校实时信息。' : '课程、办事与校园生活，在一个安静可靠的工作台里衔接。你的数据只在明确连接后读取。'));
   content.append(button('浏览校园服务', 'go:services', 'hero-cta')); const art = el('div', 'hero-art'); art.append(el('span', 'art-ring'), el('span', 'art-monogram', 'NEU'), el('span', 'art-year', '知行合一 · 1923')); box.append(content, art); return box;
-}
-function featuredServices(): HTMLElement {
-  const section = el('section', 'home-services'); section.append(sectionTitle('常用服务', 'QUICK ACCESS', { label: '全部服务 →', page: 'services' }));
-  const names = ['教务系统（新）', '办事大厅', '缴费服务大厅', '邮件系统', '一卡通系统', '图书馆系统']; const grid = el('div', 'service-grid featured-grid');
-  for (const name of names) { const service = services.find(item => item.name === name); if (service) grid.append(serviceButton(service, true)); }
-  section.append(grid); return section;
-}
-function resultSummary(count: number): string {
-  return `${count} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`;
-}
-function renderCatalogSection(): HTMLElement {
-  const section = el('section', 'catalog-section');
-  section.append(sectionTitle('服务目录', 'CAMPUS DIRECTORY'));
-  const hot = renderHotSearches(); if (hot) section.append(hot);
-  section.append(renderCategoryChips());
-  const rows = filteredServices(); const count = el('p', 'result-meta', resultSummary(rows.length)); section.append(count);
-  if (dashboardFieldIsStale('apps')) section.append(el('p', 'safe-note', '校园目录为上次成功读取的结果。'));
-  section.append(createServiceResults('directory-grid catalog-results', rows)); return section;
 }
 function renderHome(): HTMLElement {
   const page = el('div', 'page home-page'); page.append(hero()); const overview = el('div', 'overview-grid'); overview.append(renderProfileCard(), timelineCard()); page.append(overview, renderDataCards());
@@ -704,21 +439,6 @@ function renderPeriodDay(date: string, rows: readonly CourseOccurrence[]): HTMLE
   }
   column.style.gridTemplateColumns = `repeat(${Math.max(1, laneEnds.length)}, minmax(0, 1fr))`;
   return column;
-}
-function renderServiceShortcuts(): HTMLElement {
-  const box = el('section', 'service-shortcuts'); box.setAttribute('aria-label', '常用工具快捷入口');
-  const learning = button('', 'go:learning', 'card service-shortcut'); learning.append(el('span', 'service-shortcut-icon', '知'), el('strong', '', '学习任务'), el('small', '', 'CG · 慕课与 SPOC · 学习通任务点'), el('span', 'service-arrow', '→'));
-  const card = button('', 'go:card', 'card service-shortcut'); card.append(el('span', 'service-shortcut-icon', '账'), el('strong', '', '校园卡'), el('small', '', '主钱包余额 · 月流水查询'), el('span', 'service-arrow', '→'));
-  box.append(learning, card); return box;
-}
-function renderServices(): HTMLElement {
-  const page = el('div', 'page'); page.append(heading('CAMPUS DIRECTORY', '校园服务', '从官方校园服务目录中检索并打开。目录信息不代表该服务当前在线。'));
-  page.append(renderServiceShortcuts());
-  const controls = el('div', 'directory-controls'); const query = el('label', 'directory-search'); query.append(el('span', '', '⌕')); const input = el('input'); input.type = 'search'; input.dataset.search = 'true'; input.value = state.query; input.placeholder = '搜索服务名称或分类'; input.setAttribute('aria-label', '筛选校园服务目录'); query.append(input); controls.append(query); page.append(controls);
-  const hot = renderHotSearches(); if (hot) page.append(hot);
-  page.append(renderCategoryChips());
-  const rows = filteredServices(); const count = el('p', 'result-meta', resultSummary(rows.length)); page.append(count);
-  page.append(createServiceResults('directory-grid', rows)); return page;
 }
 function renderLearning(): HTMLElement {
   const page = el('div', 'page'); page.append(heading('LEARNING DESK', '学习任务', '课程平台需要各自的官方登录。仅在你主动选择同步后，读取对应页面的固定信息。'));
@@ -937,7 +657,7 @@ function renderSettings(): HTMLElement {
   if (state.local?.syncError) page.append(el('div', 'notice error', `会话资料同步提示：${state.local.syncError}`)); return page;
 }
 function render(scrollTop = window.scrollY): void {
-  virtualDirectory = null;
+  resetViewport();
   document.documentElement.dataset.theme = effectiveTheme(); document.documentElement.dataset.themeMode = state.theme;
   document.documentElement.dataset.mode = state.mode; document.documentElement.dataset.accent = state.accent;
   document.documentElement.dataset.reducedMotion = String(state.reducedMotion); document.documentElement.dataset.textScale = state.largeText ? 'large' : 'normal';
@@ -1257,22 +977,7 @@ function toggleDemo(): void {
   else { state.mode = 'demo'; resetAccountData(accountScope); state.weekNumber = anchorWeekNumber; state.selectedDate = '2026-10-26'; state.notice = '离线示例已开启：数据来自随包演示快照，不是账号实时信息。'; state.tone = 'info'; }
   render();
 }
-app.addEventListener('keydown', event => {
-  if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('.virtual-service-grid [data-catalog-item][data-result-index]')) return;
-  const grid = event.target.closest<HTMLElement>('.virtual-service-grid');
-  if (!grid || !virtualDirectory || grid !== virtualDirectory.grid) return;
-  const rows = virtualDirectory.rows, columns = window.innerWidth <= 560 ? 1 : window.innerWidth <= 1140 ? 2 : 3;
-  const current = Number(event.target.dataset.resultIndex);
-  const tabTarget = event.key === 'Tab' ? current + (event.shiftKey ? -1 : 1) : -1;
-  if (tabTarget >= 0 && tabTarget < rows.length) { event.preventDefault(); focusVirtualService(tabTarget, grid, rows); return; }
-  const next = event.key === 'ArrowRight' ? current + 1
-    : event.key === 'ArrowLeft' ? current - 1
-      : event.key === 'ArrowDown' ? current + columns
-        : event.key === 'ArrowUp' ? current - columns
-          : event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : current;
-  if (next === current || next < 0 || next >= rows.length) return;
-  event.preventDefault(); focusVirtualService(next, grid, rows);
-});
+app.addEventListener('keydown', onDirectoryKeyDown);
 app.addEventListener('input', event => {
   const target = event.target;
   if (target instanceof HTMLInputElement && target.dataset.learningSearch) { state.learningQuery = target.value; refreshLearningResults(); return; }
