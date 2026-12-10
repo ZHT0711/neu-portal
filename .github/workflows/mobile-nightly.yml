@@ -110,11 +110,106 @@ jobs:
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           npm run tauri -- ios init --ci --skip-targets-install
           npm run tauri -- ios build --ci --debug --target "$target"
-          bash tools/run-ios-smoke.sh
+          # Intercept only bootstatus inside the existing smoke: it owns the UDID,
+          # creates a new phone per invocation and deletes it on every exit.
+          evidence="$RUNNER_TEMP/neu-ios-boot"
+          mkdir -p "$evidence/bin"
+          export REAL_XCRUN
+          REAL_XCRUN=$(command -v xcrun)
+          cat > "$evidence/bin/xcrun" <<'PY'
+          #!/usr/bin/env python3
+          import json, os, re, subprocess, sys, time
+          from pathlib import Path
+
+          real = os.environ["REAL_XCRUN"]
+          args = sys.argv[1:]
+          if len(args) != 4 or args[:2] != ["simctl", "bootstatus"] or args[3] != "-b":
+              os.execv(real, [real, *args])
+
+          out = Path(os.environ["BOOT_EVIDENCE"])
+          boot = subprocess.run([real, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace", timeout=360)
+          (out / "bootstatus.log").write_text(boot.stdout)
+          print(boot.stdout, flush=True)
+          if "Status=3, isTerminal=YES" not in boot.stdout or "Data Migration Failed" not in boot.stdout:
+              sys.exit(boot.returncode)
+
+          # A migration warning also occurs on healthy hosts. Prove the OS itself
+          # can foreground Settings and produce a nonblank frame BEFORE testing the app.
+          udid = args[2]
+          def sim(*cmd):
+              return subprocess.run([real, "simctl", *cmd], capture_output=True, text=True,
+                                    errors="replace", timeout=25, check=True).stdout.strip()
+
+          settings = "com.apple.Preferences"
+          try:
+              launch = sim("launch", udid, settings)
+              (out / "settings-launch.txt").write_text(launch + "\n")
+              if not re.fullmatch(r"com\.apple\.Preferences: [1-9]\d*", launch):
+                  raise SystemExit("Unexpected Settings launch response; not retrying")
+              for _ in range(4):
+                  time.sleep(2)
+                  frame = out / "settings.png"
+                  sim("io", udid, "screenshot", str(frame))
+                  metrics = out / "settings-frame.json"
+                  if metrics.exists():
+                      metrics.unlink()  # Never classify a checker error using stale metrics.
+                  check = subprocess.run([sys.executable, "tools/check-startup-image.py", str(frame),
+                                          "--output", str(metrics)], timeout=30)
+                  if check.returncode not in (0, 1):
+                      raise SystemExit("Image checker failed unexpectedly")
+                  data = json.loads(metrics.read_text())
+                  if check.returncode == 0 and data["passed"] is True:
+                      if sim("launch", udid, settings) != launch:
+                          raise SystemExit("Settings PID changed; not retrying ambiguous result")
+                      print("OS witness: foregrounded Settings rendered a nonblank frame.", flush=True)
+                      sys.exit(boot.returncode)
+                  if data["passed"] is not False or data["contrastingFraction"] != 0:
+                      raise SystemExit("Unexpected Settings image result; not retrying")
+              reason = "Settings launched but all four system frames were completely uniform"
+          except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+              # Only Apple simulator commands, not the image checker, can classify an
+              # unavailable system UI as an infrastructure fault.
+              if exc.cmd[0] != real:
+                  raise
+              reason = f"System UI probe failed: {exc}"
+
+          (out / "unusable-system-ui").write_text(reason + "\n")
+          print(reason, file=sys.stderr)
+          sys.exit(75)
+          PY
+          chmod +x "$evidence/bin/xcrun"
+          for attempt in 1 2; do
+            export BOOT_EVIDENCE="$evidence/attempt-$attempt"
+            mkdir -p "$BOOT_EVIDENCE"
+            if PATH="$evidence/bin:$PATH" bash tools/run-ios-smoke.sh; then
+              break
+            else
+              status=$?
+            fi
+            # An app failure (blank UI, crash, DOM, plist, etc.) never sets this
+            # marker. Do not retry it or package its binary.
+            if [[ "$attempt" != 1 || "$status" != 75 || ! -f "$BOOT_EVIDENCE/unusable-system-ui" ]]; then
+              exit "$status"
+            fi
+            echo "::warning::CoreSimulator migration and independent Settings probe failed. Trying one new simulator."
+          done
           app=$(find src-tauri/gen/apple/build -type d -name '*.app' -path '*-sim/*' -print -quit)
           test -n "$app"
           ditto -c -k --keepParent "$app" nightly/neu-portal-ios-simulator.app.zip
           unzip -tq nightly/neu-portal-ios-simulator.app.zip
+      - name: Keep simulator failure evidence (no application container or credentials)
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-simulator-failure-evidence-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/neu-ios-boot/attempt-*
+            prototypes/tauri/outputs/ios-frontend.json
+            prototypes/tauri/outputs/ios-image-check.json
+            prototypes/tauri/outputs/ios-startup.png
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Record checksums
         run: |
           cd nightly
