@@ -1,0 +1,315 @@
+name: Tauri mobile nightly
+
+on:
+  schedule:
+    - cron: '29 19 * * *' # 03:29 China time
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-nightly.yml'
+      - 'tools/prepare_tauri_nightly.sh'
+      - 'tools/publish_tauri_nightly.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-mobile-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # Pre-merge checks test the proposed workflow, not arbitrary PR code.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - id: select
+        name: Select an immutable mobile source revision
+        run: |
+          set -euo pipefail
+          # Until Tauri is on the default branch, build ONLY this exact
+          # same-repository snapshot (Tauri parity run 48307809865).
+          # Never execute a moving draft PR head from a default-branch schedule.
+          if [[ -d prototypes/tauri ]]; then
+            test -f prototypes/tauri/package-lock.json
+            test -f prototypes/tauri/src-tauri/Cargo.lock
+            sha=$(git rev-parse --verify HEAD)
+          else
+            sha=745e5b3426d1e7277ca0be414fdf468d380fb3fc
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Source: [$sha]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$sha)." >> "$GITHUB_STEP_SUMMARY"
+
+  mobile:
+    needs: source
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: android-arm64-debug, runner: ubuntu-24.04 }
+          # The macOS 26 runner failed to boot both iOS 26.5 and 26.4 in CI.
+          - { platform: ios-simulator, runner: macos-15 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: prototypes/tauri
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check source and shared frontend
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          npm ci
+          npm run check:frontend
+          mkdir -p nightly
+          printf '%s\n' "$SOURCE_SHA" > nightly/SOURCE_SHA.txt
+      - name: Set up Java
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and inspect the ARM64 development APK
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add aarch64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          npm run tauri -- android build --ci --debug --target aarch64 --apk
+          apk=src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
+          grep -Eq '^lib/arm64-v8a/[^/]+\.so$' "$RUNNER_TEMP/apk-files"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" nightly/neu-portal-arm64-debug.apk
+      - name: Build, launch and package the iOS simulator app
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          sudo xcode-select --switch "$DEVELOPER_DIR"
+          xcodebuild -version
+          case "$(uname -m)" in
+            arm64) target=aarch64-sim; rustup target add aarch64-apple-ios-sim ;;
+            x86_64) target=x86_64; rustup target add x86_64-apple-ios ;;
+            *) exit 1 ;;
+          esac
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          npm run tauri -- ios init --ci --skip-targets-install
+          npm run tauri -- ios build --ci --debug --target "$target"
+          # The smoke owns the UDID and deletes the fresh phone on every exit.
+          # Wrap simulator discovery on retry and qualify failed boots.
+          evidence="$RUNNER_TEMP/neu-ios-boot"
+          mkdir -p "$evidence/bin"
+          export REAL_XCRUN
+          REAL_XCRUN=$(command -v xcrun)
+          cat > "$evidence/bin/xcrun" <<'PY'
+          #!/usr/bin/env python3
+          import json, os, re, subprocess, sys, time
+          from pathlib import Path
+
+          real = os.environ["REAL_XCRUN"]
+          args = sys.argv[1:]
+          failed_runtime = os.environ.get("FAILED_IOS_RUNTIME")
+          if failed_runtime and args == ["simctl", "list", "devices", "available", "--json"]:
+              inventory = json.loads(subprocess.check_output([real, *args], timeout=30))
+              devices = inventory["devices"]
+              if any(
+                  device.get("isAvailable")
+                  and device.get("deviceTypeIdentifier", "").startswith("com.apple.CoreSimulator.SimDeviceType.iPhone-")
+                  for runtime, entries in devices.items()
+                  if ".iOS-" in runtime and runtime != failed_runtime
+                  for device in entries
+              ):
+                  devices.pop(failed_runtime, None)
+              print(json.dumps(inventory))
+              sys.exit(0)
+          if len(args) != 4 or args[:2] != ["simctl", "bootstatus"] or args[3] != "-b":
+              os.execv(real, [real, *args])
+
+          out = Path(os.environ["BOOT_EVIDENCE"])
+          runtime = Path("outputs/ios-selected-runtime").read_text().strip()
+          (out / "runtime.txt").write_text(runtime + "\n")
+          print(f"iOS simulator runtime: {runtime}", flush=True)
+          boot = subprocess.run([real, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace", timeout=360)
+          (out / "bootstatus.log").write_text(boot.stdout)
+          print(boot.stdout, flush=True)
+          if "Status=3, isTerminal=YES" not in boot.stdout or "Data Migration Failed" not in boot.stdout:
+              sys.exit(boot.returncode)
+
+          # A migration warning also occurs on healthy hosts. Prove the OS itself
+          # can foreground Settings and produce a nonblank frame BEFORE testing the app.
+          udid = args[2]
+          def sim(*cmd):
+              return subprocess.run([real, "simctl", *cmd], capture_output=True, text=True,
+                                    errors="replace", timeout=25, check=True).stdout.strip()
+
+          settings = "com.apple.Preferences"
+          try:
+              launch = sim("launch", udid, settings)
+              (out / "settings-launch.txt").write_text(launch + "\n")
+              if not re.fullmatch(r"com\.apple\.Preferences: [1-9]\d*", launch):
+                  raise SystemExit("Unexpected Settings launch response; not retrying")
+              for _ in range(4):
+                  time.sleep(2)
+                  frame = out / "settings.png"
+                  sim("io", udid, "screenshot", str(frame))
+                  metrics = out / "settings-frame.json"
+                  if metrics.exists():
+                      metrics.unlink()  # Never classify a checker error using stale metrics.
+                  check = subprocess.run([sys.executable, "tools/check-startup-image.py", str(frame),
+                                          "--output", str(metrics)], timeout=30)
+                  if check.returncode not in (0, 1):
+                      raise SystemExit("Image checker failed unexpectedly")
+                  data = json.loads(metrics.read_text())
+                  if check.returncode == 0 and data["passed"] is True:
+                      if sim("launch", udid, settings) != launch:
+                          raise SystemExit("Settings PID changed; not retrying ambiguous result")
+                      print("OS witness: foregrounded Settings rendered a nonblank frame.", flush=True)
+                      sys.exit(boot.returncode)
+                  if data["passed"] is not False or data["contrastingFraction"] != 0:
+                      raise SystemExit("Unexpected Settings image result; not retrying")
+              reason = "Settings launched but all four system frames were completely uniform"
+          except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+              # Only Apple simulator commands, not the image checker, can classify an
+              # unavailable system UI as an infrastructure fault.
+              if exc.cmd[0] != real:
+                  raise
+              reason = f"System UI probe failed: {exc}"
+
+          (out / "unusable-system-ui").write_text(reason + "\n")
+          print(reason, file=sys.stderr)
+          sys.exit(75)
+          PY
+          chmod +x "$evidence/bin/xcrun"
+          export FAILED_IOS_RUNTIME=
+          for attempt in 1 2; do
+            export BOOT_EVIDENCE="$evidence/attempt-$attempt"
+            mkdir -p "$BOOT_EVIDENCE"
+            if PATH="$evidence/bin:$PATH" bash tools/run-ios-smoke.sh; then
+              break
+            else
+              status=$?
+            fi
+            # An app failure (blank UI, crash, DOM, plist, etc.) never sets this
+            # marker. Do not retry it or package its binary.
+            if [[ "$attempt" != 1 || "$status" != 75 || ! -f "$BOOT_EVIDENCE/unusable-system-ui" ]]; then
+              exit "$status"
+            fi
+            FAILED_IOS_RUNTIME=$(<"$BOOT_EVIDENCE/runtime.txt")
+            echo "::warning::CoreSimulator migration and independent Settings probe failed on $FAILED_IOS_RUNTIME. Trying a new simulator on a different installed iOS runtime if available."
+          done
+          app=$(find src-tauri/gen/apple/build -type d -name '*.app' -path '*-sim/*' -print -quit)
+          test -n "$app"
+          ditto -c -k --keepParent "$app" nightly/neu-portal-ios-simulator.app.zip
+          unzip -tq nightly/neu-portal-ios-simulator.app.zip
+      - name: Keep simulator failure evidence (no application container or credentials)
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-simulator-failure-evidence-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/neu-ios-boot/attempt-*
+            prototypes/tauri/outputs/ios-frontend.json
+            prototypes/tauri/outputs/ios-image-check.json
+            prototypes/tauri/outputs/ios-startup.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Archive and inspect the unsigned iPhone app
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          rustup target add aarch64-apple-ios
+          npm run tauri -- ios build --ci --target aarch64 --no-sign
+          ipa=$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)
+          test -n "$ipa"
+          unzip -tq "$ipa"
+          unzip -q "$ipa" -d "$RUNNER_TEMP/neu-device"
+          apps=("$RUNNER_TEMP"/neu-device/Payload/*.app)
+          test "${#apps[@]}" = 1
+          app="${apps[0]}"
+          test -d "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = cn.neu.portal.desktop
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test "$(xcrun lipo -archs "$app/$executable")" = arm64
+          xcrun vtool -show-build "$app/$executable" > "$RUNNER_TEMP/device-build.txt"
+          grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/device-build.txt"
+          cp "$ipa" nightly/neu-portal-ios-unsigned.ipa
+      - name: Record checksums
+        run: |
+          cd nightly
+          shasum -a 256 -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neu-portal-${{ matrix.platform }}-${{ needs.source.outputs.sha }}
+          path: prototypes/tauri/nightly/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  assemble:
+    needs: [source, mobile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: collected
+          pattern: neu-portal-*-${{ needs.source.outputs.sha }}
+      - name: Verify and assemble public downloads
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: bash tools/prepare_tauri_nightly.sh collected public
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tauri-nightly-candidate
+          path: public/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [source, assemble]
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: tauri-nightly-candidate
+          path: public
+      - name: Publish public Tauri Nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: bash tools/publish_tauri_nightly.sh public
