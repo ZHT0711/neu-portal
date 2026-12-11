@@ -56,7 +56,8 @@ jobs:
       matrix:
         include:
           - { platform: android-arm64-debug, runner: ubuntu-24.04 }
-          - { platform: ios-simulator, runner: macos-latest }
+          # macOS 26 runners repeatedly failed to boot both available iOS 26.5 and 26.4 runtimes.
+          - { platform: ios-simulator, runner: macos-15 }
     defaults:
       run:
         shell: bash
@@ -101,7 +102,10 @@ jobs:
           cp "$apk" nightly/neu-portal-arm64-debug.apk
       - name: Build, launch and package the iOS simulator app
         if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
+          xcodebuild -version
           case "$(uname -m)" in
             arm64) target=aarch64-sim; rustup target add aarch64-apple-ios-sim ;;
             x86_64) target=x86_64; rustup target add x86_64-apple-ios ;;
@@ -110,8 +114,8 @@ jobs:
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           npm run tauri -- ios init --ci --skip-targets-install
           npm run tauri -- ios build --ci --debug --target "$target"
-          # Intercept only bootstatus inside the existing smoke: it owns the UDID,
-          # creates a new phone per invocation and deletes it on every exit.
+          # The smoke owns the UDID and deletes the fresh phone on every exit.
+          # Wrap simulator discovery on retry and qualify failed boots.
           evidence="$RUNNER_TEMP/neu-ios-boot"
           mkdir -p "$evidence/bin"
           export REAL_XCRUN
@@ -123,10 +127,27 @@ jobs:
 
           real = os.environ["REAL_XCRUN"]
           args = sys.argv[1:]
+          failed_runtime = os.environ.get("FAILED_IOS_RUNTIME")
+          if failed_runtime and args == ["simctl", "list", "devices", "available", "--json"]:
+              inventory = json.loads(subprocess.check_output([real, *args], timeout=30))
+              devices = inventory["devices"]
+              if any(
+                  device.get("isAvailable")
+                  and device.get("deviceTypeIdentifier", "").startswith("com.apple.CoreSimulator.SimDeviceType.iPhone-")
+                  for runtime, entries in devices.items()
+                  if ".iOS-" in runtime and runtime != failed_runtime
+                  for device in entries
+              ):
+                  devices.pop(failed_runtime, None)
+              print(json.dumps(inventory))
+              sys.exit(0)
           if len(args) != 4 or args[:2] != ["simctl", "bootstatus"] or args[3] != "-b":
               os.execv(real, [real, *args])
 
           out = Path(os.environ["BOOT_EVIDENCE"])
+          runtime = Path("outputs/ios-selected-runtime").read_text().strip()
+          (out / "runtime.txt").write_text(runtime + "\n")
+          print(f"iOS simulator runtime: {runtime}", flush=True)
           boot = subprocess.run([real, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace", timeout=360)
           (out / "bootstatus.log").write_text(boot.stdout)
@@ -179,6 +200,7 @@ jobs:
           sys.exit(75)
           PY
           chmod +x "$evidence/bin/xcrun"
+          export FAILED_IOS_RUNTIME=
           for attempt in 1 2; do
             export BOOT_EVIDENCE="$evidence/attempt-$attempt"
             mkdir -p "$BOOT_EVIDENCE"
@@ -192,7 +214,8 @@ jobs:
             if [[ "$attempt" != 1 || "$status" != 75 || ! -f "$BOOT_EVIDENCE/unusable-system-ui" ]]; then
               exit "$status"
             fi
-            echo "::warning::CoreSimulator migration and independent Settings probe failed. Trying one new simulator."
+            FAILED_IOS_RUNTIME=$(<"$BOOT_EVIDENCE/runtime.txt")
+            echo "::warning::CoreSimulator migration and independent Settings probe failed on $FAILED_IOS_RUNTIME. Trying a new simulator on a different installed iOS runtime if available."
           done
           app=$(find src-tauri/gen/apple/build -type d -name '*.app' -path '*-sim/*' -print -quit)
           test -n "$app"
