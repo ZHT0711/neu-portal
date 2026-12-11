@@ -27,10 +27,12 @@ concurrency:
 
 jobs:
   account-cache-proof:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -42,10 +44,12 @@ jobs:
         run: python prototypes/tauri/tools/prove-cookie-merge.py
 
   mobile-frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -56,10 +60,7 @@ jobs:
         run: npm ci
       - name: Build shared mobile frontend and check domain behavior
         working-directory: prototypes/tauri
-        run: |
-          npm run test:architecture
-          npm run build
-          node tools/test-domain.mjs
+        run: npm run check:frontend
       - name: Install Chromium
         working-directory: prototypes/tauri
         run: npx playwright install --with-deps chromium
@@ -86,10 +87,12 @@ jobs:
             prototypes/tauri/outputs/*.png
 
   android-webview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -161,10 +164,14 @@ jobs:
             prototypes/tauri/outputs/mobile-webview-version.json
 
   ios-simulator-build:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -180,13 +187,8 @@ jobs:
         run: npm run test:native-policy
       - name: Prepare simulator target
         run: |
-          if [[ "$(uname -m)" == arm64 ]]; then
-            echo NEU_IOS_TARGET=aarch64-sim >> "$GITHUB_ENV"
-            rustup target add aarch64-apple-ios-sim
-          else
-            echo NEU_IOS_TARGET=x86_64 >> "$GITHUB_ENV"
-            rustup target add x86_64-apple-ios
-          fi
+          xcodebuild -version
+          rustup target add aarch64-apple-ios-sim
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
       - name: Install frontend dependencies
         working-directory: prototypes/tauri
@@ -196,7 +198,7 @@ jobs:
         run: npm run tauri -- ios init --ci --skip-targets-install
       - name: Compile Rust and Swift for iOS simulator
         working-directory: prototypes/tauri
-        run: npm run tauri -- ios build --ci --debug --target "$NEU_IOS_TARGET"
+        run: npm run tauri -- ios build --ci --debug --target aarch64-sim
       - name: Install and launch in a fresh simulator
         working-directory: prototypes/tauri
         run: bash tools/run-ios-smoke.sh

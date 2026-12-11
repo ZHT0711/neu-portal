@@ -41,11 +41,11 @@ index.html → src/main.ts → app/compose.ts（唯一应用实例与八条页�
 2. `npm run test:native-policy`：需要 Rust 与 Cargo。使用本仓库锁定的 serde_json，在隔离的小 crate 直接编译生产模块，不复制算法，不改工作区锁文件。原生 SDK 构建不能用这三项单测代替。
 3. UI 冒烟：安装 `npx playwright install chromium`；开一个终端 `npm run dev -- --port 1422`，另一个终端运行 `npm run test:ui`、`node tools/perf-ui.cjs`、`node tools/perf-schedule.cjs`。
 4. 对“只重构”改动，分别构建基线和候选工作树，将两个独立的 `dist` 传给 `node tools/compare-directory.cjs /old/dist /new/dist --app`。以固定时钟和合成校园账户走移动/桌面视口，比较 DOM、焦点、滚动、存储、请求、IPC 与整张截图；如果浏览器本身有绘制抖动，截图必须与不变基线同一检查点的一张完整 PNG 逐字节相同，不给局部遮罩或误差额度。
-5. `.github/workflows/tauri-parity.yml` 继续执行原有模型证明、前端冒烟、Android 实际 WebView/策略测试和 iOS 模拟器编译启动；增加架构门禁和原生策略测试，不改变发布、Nightly 或部署。
+5. [Tauri CI](../../.github/workflows/tauri-parity.yml)在 Ubuntu 24.04 上运行模型证明、架构与前端冒烟、Android WebView 和策略回归，在 macOS 15 ARM / Xcode 26.3 上验证原生策略和 iOS 启动。[每夜构建](../mobile-nightly.md)从默认分支调度，使用通过移动 CI 的固定源码快照至迁移合入。
 
 ## 范围与下一阶段
 
 - **已迁移：** 八条共享前端路由、功能动作、账户/门户/学习/成绩/校园卡/课表副作用、单一组合和状态模式、账号请求世代、服务目录和纯原生持久 JSON 策略。守卫对整个生产 TS 源集生效，而非只查已挑出的几个文件。
 - **仍存在：** Rust 命令组合文件的历史桌面辅助函数、Android/iOS 现有插件内部实现、全局 CSS。它们保留实际能力；除纯数据策略外本轮未声称重写原生实现。下一步按一个原生命令或一个系统适配能力拆分，先冻结 Rust/移动 IPC 和所有权，再跑对应模拟器，不能为了文件更短挪走身份检查。
-- **另一套客户端：** 根 `lib/main.dart → app.dart → pages/shell.dart` 进入历史 Flutter 应用；`lib/core/` 负责状态/传输/服务，`lib/pages` / `widgets` 负责展示，`android/`、`ios/`、`web/`、`windows/` 是其宿主。保留根 Flutter 构建测试和原有发布渠道；改它时另外提交、运行 `flutter analyze` 和 `flutter test`。历史 Windows/Tauri desktop 归档不随本移动分支重写。
+- **历史基线：** 根 `lib/main.dart → app.dart → pages/shell.dart` 进入 Flutter 应用。根 [Flutter CI](../../.github/workflows/build.yml)构建历史移动客户端，用于维护与行为对照。[开发指南](../development.md)汇总两个入口与 CI 验证范围。
 - **需要额外证据：** 浏览器夹具和 Rust 策略通过，不等于真实校园认证、真机系统 WebView 或发布证书通过。以远端移动 CI 和可用真机结果为准。

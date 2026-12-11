@@ -1,17 +1,18 @@
 # 智慧东大 Tauri 客户端
 
-当前仅维护 Android 和 iOS，主工程为本仓库的 `prototypes/tauri`。Flutter 客户端与 `assets/bridges/` 保留作为行为依据。Windows 最后版本归档在远程分支 `archive/tauri-desktop-last-ci-20261205`；旧独立桌面副本归档在 `archive/windows-desktop-20261205`，本地副本已清理。功能迁移验收以根目录 `outputs/tauri-parity-requirements.md` 为准，尚未完成全量验收。
+本目录维护 Android 和 iOS 客户端。根 Flutter 工程保留作为行为基线，`assets/bridges/` 为两边共用的网页同步桥接。查阅[应用架构](../../docs/architecture/mobile.md)、[迁移验收记录](../../outputs/tauri-parity-requirements.md)及[每夜下载与构建流程](../../docs/mobile-nightly.md)。
 
 ## 构建
 
 编译与测试统一在 CI 执行，本机仅编辑及静态检查。CI 需要 Node.js 22、Rust 与目标平台工具链；Android 需要 SDK/NDK 与 JDK 21，iOS 需要 macOS/Xcode。必须检出整个仓库：Rust 在编译时直接嵌入根目录的共享 `assets/bridges/`，运行时不读源码文件，也不下载远程脚本。
 
-CI 在本目录安装依赖后执行移动端构建：
+Tauri parity CI 在本目录执行 `npm run check:frontend`、Android x86_64 模拟器回归与 iOS ARM64 模拟器回归。每夜构建另外产出 Android ARM64 APK、iOS ARM64 模拟器归档和 iPhone ARM64 未签名 IPA。以下为 CI 使用的构建命令：
 
 ```sh
 npm run tauri -- android build --debug --target x86_64 --apk
 npm run tauri -- ios init --ci --skip-targets-install
 npm run tauri -- ios build --ci --debug --target aarch64-sim
+npm run tauri -- ios build --ci --target aarch64 --no-sign
 ```
 
 iOS 自定义桥位于 `src-tauri/ios/`，通过 Swift Package 链接。`gen/apple` 是生成的应用工程，不承载手工维护的桥接源码。Android 桥位于 `src-tauri/gen/android`；Rust HTTPS 使用 Android 系统证书校验器，插件加载时初始化 JVM 绑定，Java verifier 版本跟随 Cargo.lock。
