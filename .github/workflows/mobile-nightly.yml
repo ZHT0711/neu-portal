@@ -56,7 +56,8 @@ jobs:
       matrix:
         include:
           - { platform: android-arm64-debug, runner: ubuntu-24.04 }
-          - { platform: ios-simulator, runner: macos-latest }
+          # macOS 26 runners repeatedly failed to boot both available iOS 26.5 and 26.4 runtimes.
+          - { platform: ios-simulator, runner: macos-15 }
     defaults:
       run:
         shell: bash
@@ -101,7 +102,10 @@ jobs:
           cp "$apk" nightly/neu-portal-arm64-debug.apk
       - name: Build, launch and package the iOS simulator app
         if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
+          xcodebuild -version
           case "$(uname -m)" in
             arm64) target=aarch64-sim; rustup target add aarch64-apple-ios-sim ;;
             x86_64) target=x86_64; rustup target add x86_64-apple-ios ;;
