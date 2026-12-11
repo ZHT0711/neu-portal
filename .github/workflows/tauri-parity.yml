@@ -187,6 +187,7 @@ jobs:
         run: npm run test:native-policy
       - name: Prepare simulator target
         run: |
+          sudo xcode-select --switch "$DEVELOPER_DIR"
           xcodebuild -version
           rustup target add aarch64-apple-ios-sim
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
