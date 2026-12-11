@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/mobile-nightly.yml'
+      - 'tools/prepare_tauri_nightly.sh'
+      - 'tools/publish_tauri_nightly.sh'
 
 permissions:
   contents: read
@@ -34,14 +36,14 @@ jobs:
         run: |
           set -euo pipefail
           # Until Tauri is on the default branch, build ONLY this exact
-          # same-repository snapshot (Tauri parity run 47510195591).
+          # same-repository snapshot (Tauri parity run 48307809865).
           # Never execute a moving draft PR head from a default-branch schedule.
           if [[ -d prototypes/tauri ]]; then
             test -f prototypes/tauri/package-lock.json
             test -f prototypes/tauri/src-tauri/Cargo.lock
             sha=$(git rev-parse --verify HEAD)
           else
-            sha=20485be2e4ec9a9ab4cf66ccaf6e6a8dbf1eff5b
+            sha=745e5b3426d1e7277ca0be414fdf468d380fb3fc
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Source: [$sha]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$sha)." >> "$GITHUB_STEP_SUMMARY"
@@ -56,7 +58,7 @@ jobs:
       matrix:
         include:
           - { platform: android-arm64-debug, runner: ubuntu-24.04 }
-          # macOS 26 runners repeatedly failed to boot both available iOS 26.5 and 26.4 runtimes.
+          # The macOS 26 runner failed to boot both iOS 26.5 and 26.4 in CI.
           - { platform: ios-simulator, runner: macos-15 }
     defaults:
       run:
@@ -77,8 +79,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           npm ci
-          npm run build
-          node tools/test-domain.mjs
+          npm run check:frontend
           mkdir -p nightly
           printf '%s\n' "$SOURCE_SHA" > nightly/SOURCE_SHA.txt
       - name: Set up Java
@@ -233,6 +234,27 @@ jobs:
             prototypes/tauri/outputs/ios-startup.png
           if-no-files-found: ignore
           retention-days: 3
+      - name: Archive and inspect the unsigned iPhone app
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          rustup target add aarch64-apple-ios
+          npm run tauri -- ios build --ci --target aarch64 --no-sign
+          ipa=$(find src-tauri/gen/apple/build -type f -name '*.ipa' -print -quit)
+          test -n "$ipa"
+          unzip -tq "$ipa"
+          unzip -q "$ipa" -d "$RUNNER_TEMP/neu-device"
+          apps=("$RUNNER_TEMP"/neu-device/Payload/*.app)
+          test "${#apps[@]}" = 1
+          app="${apps[0]}"
+          test -d "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = cn.neu.portal.desktop
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -verify_arch arm64 "$app/$executable"
+          xcrun vtool -show-build "$app/$executable" > "$RUNNER_TEMP/device-build.txt"
+          grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/device-build.txt"
+          cp "$ipa" nightly/neu-portal-ios-unsigned.ipa
       - name: Record checksums
         run: |
           cd nightly
@@ -244,3 +266,49 @@ jobs:
           path: prototypes/tauri/nightly/
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
+
+  assemble:
+    needs: [source, mobile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: collected
+          pattern: neu-portal-*-${{ needs.source.outputs.sha }}
+      - name: Verify and assemble public downloads
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: bash tools/prepare_tauri_nightly.sh collected public
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tauri-nightly-candidate
+          path: public/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [source, assemble]
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: tauri-nightly-candidate
+          path: public
+      - name: Publish public Tauri Nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: bash tools/publish_tauri_nightly.sh public
