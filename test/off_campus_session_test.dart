@@ -87,7 +87,7 @@ void main() {
     },
   );
 
-  test('switching from campus Wi-Fi to cellular reuses the saved gateway ticket', () async {
+  test('public portal stays direct when internal services switch to the gateway', () async {
     var campus = true;
     final requests = <http.Request>[];
     final client = PortalClient(httpClient: MockClient((request) async {
@@ -98,9 +98,6 @@ void main() {
             headers: {'content-type': 'text/html; charset=utf-8'});
       }
       if (url.host == 'pass.neu.edu.cn') fail('valid VPN ticket should be reused');
-      if (!campus && url.host == 'personal.neu.edu.cn') {
-        return http.Response('', 401);
-      }
       if (url.host == 'webvpn.neu.edu.cn') {
         expect(request.headers['cookie'], contains('wengine_vpn_ticket=saved'));
       }
@@ -114,9 +111,11 @@ void main() {
     expect(client.webvpnOn, isFalse);
 
     campus = false;
+    client.invalidateAccessRoute();
+    await client.prepareAccess();
     expect(await client.fetchApps(), isEmpty);
     expect(client.webvpnOn, isTrue);
-    expect(requests.last.url.host, 'webvpn.neu.edu.cn');
+    expect(requests.last.url.host, 'personal.neu.edu.cn');
     expect(client.hasWebVPNTicket, isTrue);
   });
 

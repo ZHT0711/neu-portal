@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "taskDate": "2026-12-02",
+  "flutter": {
+    "version": "1.0.0+9",
+    "fullTests": 183,
+    "analysis": "No issues found",
+    "apkSignatureVerified": true,
+    "deviceValidation": false
+  },
+  "tauri": {
+    "version": "0.1.0",
+    "rustTests": 8,
+    "browserChecks": 11,
+    "nativeChecks": 7,
+    "sourceSnapshot": "prototypes/tauri",
+    "sourceFiles": [
+      {
+        "path": ".gitignore",
+        "sha256": "6CF99FF1569BC085B32366E79072EFEDBBB34BBC599CF0680BBE2E82845369BA"
+      },
+      {
+        "path": "index.html",
+        "sha256": "190F195BE0E8DA3036A8A7AAA215D596117EDA70176877FAABB672699B697521"
+      },
+      {
+        "path": "package-lock.json",
+        "sha256": "AAA41E2FAC763EFC7AC7E42E84FD69512DFE47C6F14242AE0A4C32D9AB412BA2"
+      },
+      {
+        "path": "package.json",
+        "sha256": "680C733AB53363751ACADE327A065788AEA5947DCC17199205F4D322E2F3B52A"
+      },
+      {
+        "path": "README.md",
+        "sha256": "0A6212316A10422E62ED062CCF7FD4043CCCF39E7EC3F5B6DF9999E3D488B62C"
+      },
+      {
+        "path": "tsconfig.json",
+        "sha256": "62F717ECCDF4F5EC70BD812418A3744CB905B76E3243A295AB101728D512B449"
+      },
+      {
+        "path": "vite.config.ts",
+        "sha256": "B900B3E40320AAA425404242525C7B1AED5B8580D0EBB3B9D2EE4D6D5EA1FFB2"
+      },
+      {
+        "path": "public/assets/neu_crest.png",
+        "sha256": "9941BA66D54DD9C1AAB9E470DFDC92E370DD451F79AF9D961B71278842E4C699"
+      },
+      {
+        "path": "src/main.ts",
+        "sha256": "F9C23731C6A154279C5CBAD4B17E8F2F4FAC7736CDFAA3C0B446B1B55329923A"
+      },
+      {
+        "path": "src/services.json",
+        "sha256": "BD317851129951CC3C09F660386A234C5DCDB5BDD0644F30195986AC4301AB80"
+      },
+      {
+        "path": "src/style.css",
+        "sha256": "B2AD057485E31DB341C2D6B728601E77B4355A33806C70ADD15A1D31A623B74D"
+      },
+      {
+        "path": "src-tauri/build.rs",
+        "sha256": "487059EAF8A947B80F20A9AACAC038A5047B2AD69D2401B827376C67D6FE847F"
+      },
+      {
+        "path": "src-tauri/Cargo.lock",
+        "sha256": "91749976670E4D0ABD021CBFE8A7A91D6CE35921C8E2E20C5A201824DAC10D9F"
+      },
+      {
+        "path": "src-tauri/Cargo.toml",
+        "sha256": "D9F256C498CDAE5F34C20436E80B932B21CC43327D6DC14252EE1382DA0345A0"
+      },
+      {
+        "path": "src-tauri/tauri.conf.json",
+        "sha256": "A488470D35FEDC1199D8F15B90C554EB28CCB9CC23C92DBE162DC32AEAD39BF8"
+      },
+      {
+        "path": "src-tauri/capabilities/main.json",
+        "sha256": "1CB629B3FE7A82C7022EB909377C755815738004D4A4EEF67C6199E266D8BA8D"
+      },
+      {
+        "path": "src-tauri/icons/128x128.png",
+        "sha256": "4452D5F6F3FA9ADDA7234D56F7F24BA5B760D615001C9A61CDE03CF055594DF9"
+      },
+      {
+        "path": "src-tauri/icons/128x128@2x.png",
+        "sha256": "0667ED23E79E534904037BCE56A65A96EC8622AF41C333BDCB3BCB172122378B"
+      },
+      {
+        "path": "src-tauri/icons/32x32.png",
+        "sha256": "E8B26EDB4A16140961B5923C6F872ED115B4FB31CD2038EF4B9AA7C6ADFD4088"
+      },
+      {
+        "path": "src-tauri/icons/64x64.png",
+        "sha256": "D3B29D8D1523DC04210A76FAF59CCBE54A1AA336F3BDAE797AC12B0169091F8D"
+      },
+      {
+        "path": "src-tauri/icons/icon.ico",
+        "sha256": "D145159E65EC40DAA620CC02857CE39D440156849CA73D91AAAEB6838D43D9D7"
+      },
+      {
+        "path": "src-tauri/icons/icon.png",
+        "sha256": "093CD96091EEE1530BEB06F6070A242E1287DD492A1FE8DFCC71C7465B22C7BD"
+      },
+      {
+        "path": "src-tauri/src/lib.rs",
+        "sha256": "93F45B243D5B5A2CFB16BDAE9E419A1B4CB36B458FABBD37087E2C417A18AB8A"
+      },
+      {
+        "path": "src-tauri/src/main.rs",
+        "sha256": "8B01E87836ECB5D3147C5212E870E231BEEBFB349666F879F43523924149733E"
+      },
+      {
+        "path": "tools/smoke-native.cjs",
+        "sha256": "321D43133AE380329F19EEDAF4DB53D586E9FE70219DD46D01427AFE6645F723"
+      },
+      {
+        "path": "tools/smoke-session.cjs",
+        "sha256": "C5BDAE98E64D0510D9840DACCC3F0FC966771C6A796E48117C60AA4CEFE24CA7"
+      },
+      {
+        "path": "tools/smoke-ui.cjs",
+        "sha256": "BB1D1193ED7A9B7A2F09C74932978196E3C125991431C64F4E6396B55CFB66CB"
+      }
+    ],
+    "accountLoginVerified": false,
+    "nativeSessionChecks": 5,
+    "syntheticRestarts": 2
+  },
+  "artifacts": [
+    {
+      "path": "E:\\NEUPortal\\outputs\\releases\\20261202\\dongda-yihaotong-arm64-v8a.apk",
+      "bytes": 21998085,
+      "sha256": "394F6E26E0F63A7AFD63FEA4263C8BFAC3ED7F0B991B594876E434608707EF0A"
+    },
+    {
+      "path": "E:\\NEUPortal\\outputs\\releases\\20261202\\dongda-yihaotong-armeabi-v7a.apk",
+      "bytes": 19695969,
+      "sha256": "033811D80B912A6C2DB1E44F211922CA20336434423E2C359C7FE4C3265D8A06"
+    },
+    {
+      "path": "E:\\NEUPortal\\outputs\\releases\\20261202\\dongda-yihaotong-x86_64.apk",
+      "bytes": 23489545,
+      "sha256": "505CF41186EB3B18210D930771E5AC6B08BF675D8DFA83D3E37001DD88620055"
+    },
+    {
+      "path": "E:\\NEUPortal-tauri\\outputs\\neu-portal-tauri-0.1.0.exe",
+      "bytes": 13479424,
+      "sha256": "26FF8579C56757E308F63E981AB2B7EF23562E09D93A505F47080C28D9BCBA45"
+    }
+  ],
+  "limitations": [
+    "No real campus account login or cross-restart SSO validation",
+    "No Android device connected",
+    "No iOS runtime/build validation",
+    "Tauri mobile and full grade/schedule migration remain outside this prototype"
+  ]
+}
