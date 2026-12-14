@@ -1,0 +1,308 @@
+{
+  "date": "2026-12-04",
+  "baseCommit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+  "ciForScheduleChanges": {
+    "commit": "42b9d0049264d3a04efc0ad432076b201d3b8134",
+    "run": 47269106991,
+    "allFourJobsSuccessful": true,
+    "scope": "Windows build/domain/UI/Rust; Android native regressions/public HTTPS; account/Cookie proofs; iOS build/metadata/install/startup. No authenticated schedule or mobile schedule interaction."
+  },
+  "scope": "Built TypeScript frontend in Chrome, anonymous localStorage and mocked native IPC; no authenticated school timetable or native mobile business workflow assertions",
+  "localBuildExit": 0,
+  "domainTests": 28,
+  "lspErrors": 0,
+  "ui": {
+    "passed": true,
+    "services": 62,
+    "browser": "158.0.8127.91",
+    "checks": [
+      "home",
+      "merged campus/local service directory and missing topic links",
+      "incremental indexed search keeps catalog DOM stable",
+      "empty results and official smart search action",
+      "IME composition",
+      "Ctrl K",
+      "category filter",
+      "service query survives page navigation",
+      "schedule navigation issues a single week request",
+      "complete demo application catalog",
+      "demo hot-search chips",
+      "planner add/delete persistence",
+      "anonymous first and last planner event, reload persistence and cross-week selection",
+      "date jump requests selected week once and rejects late prior-week response",
+      "home requests and shows today while preserving future schedule selection",
+      "narrow planner viewport",
+      "grades page",
+      "card page",
+      "learning page",
+      "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+      "cached dashboard field and week stale-state labeling",
+      "settings theme and accessibility preferences",
+      "mobile system dynamic accent",
+      "mobile layout",
+      "no external requests or page exceptions"
+    ]
+  },
+  "redCases": [
+    {
+      "log": "prototypes/tauri/outputs/schedule-planner-red.err",
+      "exit": 1,
+      "assertion": "an anonymous user can add the first local event without a campus session",
+      "actual": 0,
+      "expected": 1
+    },
+    {
+      "log": "prototypes/tauri/outputs/home-selected-week-red.err",
+      "exit": 1,
+      "assertion": "home requests the real current week after browsing a future schedule week",
+      "actual": "2027-02-07",
+      "expected": "2026-11-29"
+    }
+  ],
+  "greenLog": "prototypes/tauri/outputs/schedule-planner-green.log",
+  "greenExit": 0,
+  "remaining": [
+    "School timetable authenticated runtime",
+    "Official calendar authenticated business validation",
+    "Authenticated school timetable runtime, real holiday/exam/single-double week behavior, official calendar submit flow and native-device schedule validation"
+  ],
+  "fullMigrationAchieved": false,
+  "wholeApplication100xProven": false,
+  "halfRepositoryAchieved": false,
+  "allImplicitInvariantsProven": false,
+  "iosRuntime": {
+    "passed": true,
+    "simulator": "23E01F1F-F781-47C0-881E-93F2351AA1E9",
+    "bundle": "cn.neu.portal.desktop",
+    "pid": 20962,
+    "observationSeconds": 8,
+    "screenshotSha256": "edf12b02f9785b6e220832e0e060bcc9edba85cc59ac01dd4ce348c3397c137c",
+    "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+  },
+  "plannerTypesAndIdentity": {
+    "baseCommit": "019da906f8d773babf81b2c23f5ea97f21b8b81b",
+    "ciForChanges": {
+      "commit": "1704e8f9d12b091f26795fc31885962ccf23b177",
+      "run": 47273342392,
+      "allFourJobsSuccessful": true,
+      "scope": "Exact planner identity/type/responsive UI commit; Windows build/domain/full UI/Rust regressions, Android native WebView, iOS compile/link/install/startup, account and Cookie proof. No authenticated schedule business validation."
+    },
+    "sourceReference": "lib/pages/schedule_page.dart local custom/exam selector and official schedulesite URL",
+    "domainRedExit": 1,
+    "domainRedLog": "prototypes/tauri/outputs/planner-identity-red.log",
+    "counterexample": "Adjacent editable planner items lost their IDs and could be merged with portal rows; local exams had no creation/deletion UI",
+    "domainGreenExit": 0,
+    "domainTests": 29,
+    "ui": {
+      "passed": true,
+      "services": 62,
+      "browser": "158.0.8127.91",
+      "checks": [
+        "home",
+        "merged campus/local service directory and missing topic links",
+        "incremental indexed search keeps catalog DOM stable",
+        "empty results and official smart search action",
+        "IME composition",
+        "Ctrl K",
+        "category filter",
+        "service query survives page navigation",
+        "schedule navigation issues a single week request",
+        "complete demo application catalog",
+        "demo hot-search chips",
+        "planner add/delete persistence",
+        "anonymous first and last planner event, reload persistence and cross-week selection",
+        "adjacent same-name local exams retain independent delete actions after reload",
+        "official calendar uses the native service browser contract",
+        "date jump requests selected week once and rejects late prior-week response",
+        "home requests and shows today while preserving future schedule selection",
+        "narrow planner viewport",
+        "grades page",
+        "card page",
+        "learning page",
+        "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+        "cached dashboard field and week stale-state labeling",
+        "settings theme and accessibility preferences",
+        "mobile system dynamic accent",
+        "mobile layout",
+        "no external requests or page exceptions"
+      ]
+    },
+    "buildExit": 0,
+    "lspErrors": 0,
+    "officialUrl": "https://personal.neu.edu.cn/portal/pages/schedulesite/site/home?from=neu",
+    "officialNativeContractTested": true,
+    "officialAuthenticatedRuntimeTested": false,
+    "scope": "Chrome localStorage create/reload/delete and mocked open_service contract; no school submission or native device planner interaction",
+    "responsiveLayout": {
+      "exit": 0,
+      "widths": [
+        1280,
+        1024,
+        850,
+        700,
+        390
+      ],
+      "allPageAndFormFit": true,
+      "log": "prototypes/tauri/outputs/planner-layout.log",
+      "scope": "Chrome desktop and responsive breakpoints; both day form and period grid, mocked open_service only",
+      "gridContainedAtAllWidths": true
+    }
+  },
+  "latestSourceMetrics": {
+    "rawLines": 35474,
+    "flutterLibRawLines": 14415,
+    "tauriClientWithNativeAndToolsRawLines": 13946,
+    "baselineRawLines": 20095,
+    "halfRepositoryAchieved": false
+  },
+  "transportRequestDeadline": {
+    "baseCommit": "25fea9293b330950868a9b600daf774648418ec6",
+    "localReleaseExit": 0,
+    "releaseTests": 54,
+    "rustflags": "-D warnings",
+    "regression": "absolute_request_deadline_cancels_the_whole_operation",
+    "priorControlFlowCounterexample": "Three 11s redirects could finish at 33s; initial internal probe/ticket exchange was outside old timer",
+    "implementation": "30s monotonic tokio timeout_at wraps request_inner including internal preparation, redirects, fallback and body read",
+    "actualSlowHttpChainRun": false,
+    "scopeLimit": "One transport::request only; compound portal operations making multiple requests and external prepare_internal calls do not share one deadline",
+    "ci": {
+      "commit": "25fea9293b330950868a9b600daf774648418ec6",
+      "run": 47274771465,
+      "allFourJobsSuccessful": true,
+      "scope": "Four-job Tauri CI for exact absolute-deadline commit; later uncommitted period grid is excluded"
+    }
+  },
+  "schedulePeriodGrid": {
+    "sourceReference": "lib/pages/schedule_page.dart _Grid, _PeriodColumn, _DayColumn",
+    "workingTreeCommit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e",
+    "buildExit": 0,
+    "lspErrors": 0,
+    "domainTests": 29,
+    "uiExit": 0,
+    "uiChecks": [
+      "Monday through Sunday order",
+      "five paired class rows",
+      "08:00-09:00 fixture in first pair",
+      "10:30-12:10 fixture spans third/fourth periods",
+      "current-time marker only from 510 to 1250 local minutes",
+      "toggle between period and day views",
+      "day view course tile opens course detail with time and source"
+    ],
+    "layoutExit": 0,
+    "widths": [
+      1280,
+      1024,
+      850,
+      700,
+      390
+    ],
+    "pageOverflow": false,
+    "gridContained": true,
+    "ci": { "commit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e", "run": 47280744316, "allFourJobsSuccessful": true },
+    "scope": "Chrome + mocked native IPC and timetable data; period/day event detail and delete identity tested; current date/time from runner; no authenticated school data, holiday/exam-week actual portal, iOS/Android schedule interaction",
+    "periods": {
+      "count": 5,
+      "starts": [
+        510,
+        565,
+        630,
+        685,
+        840,
+        895,
+        960,
+        1015,
+        1110,
+        1165
+      ],
+      "ends": [
+        555,
+        610,
+        675,
+        730,
+        885,
+        940,
+        1005,
+        1060,
+        1155,
+        1250
+      ],
+      "holidayLabelTested": true
+    }
+  },
+  "scheduleInteractionFollowup": {
+    "baseCommit": "873a75c7d1678e8f1e92f31306aa0b9ba21ba30e",
+    "buildExit": 0,
+    "domainTests": 29,
+    "ui": {
+      "passed": true,
+      "services": 62,
+      "browser": "158.0.8127.91",
+      "checks": [
+        "home",
+        "merged campus/local service directory and missing topic links",
+        "incremental indexed search keeps catalog DOM stable",
+        "empty results and official smart search action",
+        "IME composition",
+        "Ctrl K",
+        "category filter",
+        "learning and card shortcuts remain reachable with a retained search query",
+        "exact same-time course details in both schedule views",
+        "same-period courses stay within separate day lanes",
+        "Enter and Space activate day courses and retain focus",
+        "service query survives page navigation",
+        "schedule navigation issues a single week request",
+        "complete demo application catalog",
+        "demo hot-search chips",
+        "planner add/delete persistence",
+        "anonymous first and last planner event, reload persistence and cross-week selection",
+        "adjacent same-name local exams retain independent delete actions after reload",
+        "schedule offers standard paired periods, Monday-Sunday and current-time line",
+        "official calendar uses the native service browser contract",
+        "date jump requests selected week once and rejects late prior-week response",
+        "home requests and shows today while preserving future schedule selection",
+        "narrow planner viewport",
+        "grades page",
+        "card page",
+        "learning page",
+        "mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection",
+        "cached dashboard field and week stale-state labeling",
+        "settings theme and accessibility preferences",
+        "mobile system dynamic accent",
+        "mobile layout",
+        "no external requests or page exceptions"
+      ]
+    },
+    "redLog": "prototypes/tauri/outputs/resume-ui-before.log",
+    "redExit": 1,
+    "counterexample": "Retaining a service search query hid learning/card shortcuts (0 instead of 2). Prior name/start-only course lookup could select the wrong same-time course.",
+    "greenLog": "prototypes/tauri/outputs/resume-ui-final.log",
+    "greenExit": 0,
+    "widths": [
+      1280,
+      1024,
+      850,
+      700,
+      390
+    ],
+    "sourceLspConfirmedClean": true,
+    "smokeScriptLsp": "timed out; node --check and executed UI suite passed",
+    "screenshots": [
+      "prototypes/tauri/outputs/schedule-conflicts-390.png",
+      "prototypes/tauri/outputs/schedule-details-1280.png"
+    ],
+    "scope": "Chrome and mocked IPC only. Exact duplicate-course selection, bounded conflict lanes, native button Enter/Space activation and focus preservation, persistent service shortcuts. No real campus authentication or mobile schedule business verification.",
+    "ci": { "commit": "7bd05615d4e6f79faf8e0c86abfaa5b31038025c", "run": 47333290573, "allFourJobsSuccessful": true, "iosScreenshotBlank": true, "iosScope": "Old gate checked PID only; success did not assert frontend readiness" }
+  },
+  "iosStartupGate": {
+    "counterexampleRun": 47333290573,
+    "blankFrameRedExit": 1,
+    "priorRenderedFrameGreenExit": 0,
+    "blankContrastingFraction": 0.0,
+    "renderedContrastingFraction": 0.05707466556662149,
+    "checks": ["fixed opt-in DOM readiness diagnostics without page text", "bounded wait for readiness", "nonblank content excluding system bars", "same PID after readiness", "WebKit logs on failure"],
+    "swiftSyntaxParseExit": 0,
+    "bashSyntaxExit": 0,
+    "ci": { "commit": "249eb8e550d4d396d7d36c01e4a2fb21609d8b72", "run": 47335852685, "windowsAndroidProofPassed": true, "swiftCompilePassed": true, "iosRuntimePassed": false, "failure": "Invalid device: --stdout; optional simctl launch redirection removed" },
+    "scope": "Actual PNG counterexample/control and macOS Swift compile passed; native frontend readiness still pending corrected launch command"
+  }
+}

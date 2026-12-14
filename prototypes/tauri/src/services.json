@@ -1,0 +1,356 @@
+[
+  {
+    "name": "教务系统（新）",
+    "url": "https://jwxt.neu.edu.cn",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "财务系统",
+    "url": "https://cw.neu.edu.cn/WFManager/home2.jsp",
+    "category": "财务资产",
+    "kind": "应用"
+  },
+  {
+    "name": "缴费服务大厅",
+    "url": "https://pay.neu.edu.cn/drCasLogin",
+    "category": "财务资产",
+    "kind": "应用"
+  },
+  {
+    "name": "VPN服务",
+    "url": "https://webvpn.neu.edu.cn/portal",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "办事大厅",
+    "url": "https://ehall.neu.edu.cn/db_portal/service_personal",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "一号通智能填报",
+    "url": "https://ehall.neu.edu.cn/service/v2/site/index",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "心理港湾",
+    "url": "http://210.30.206.130/user/web-v2/sso",
+    "category": "校园生活",
+    "kind": "应用"
+  },
+  {
+    "name": "科研系统",
+    "url": "http://219.216.96.91/neusoftcas.jsp",
+    "category": "科研创新",
+    "kind": "应用"
+  },
+  {
+    "name": "邮件系统",
+    "url": "https://mails.neu.edu.cn/coremail/cmcu_addon/dbdxsso.jsp",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "一卡通系统",
+    "url": "http://ecard.neu.edu.cn/selflogin/login.aspx",
+    "category": "校园生活",
+    "kind": "应用"
+  },
+  {
+    "name": "体测系统",
+    "url": "http://210.30.202.96:8080",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "图书馆系统",
+    "url": "https://portal.neu.edu.cn/tp_up/up/subgroup/gotoLibirarySystem",
+    "category": "校园生活",
+    "kind": "应用"
+  },
+  {
+    "name": "大仪共享平台",
+    "url": "http://sbgx.neu.edu.cn/lims/neu/cas/login",
+    "category": "财务资产",
+    "kind": "应用"
+  },
+  {
+    "name": "教务BB系统",
+    "url": "https://bb.neu.edu.cn/webapps/bb-sso-BBLEARN/index.jsp",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "培训管理",
+    "url": "https://hr.neu.edu.cn/epxing-frame/api/v1/callBack/pxgl",
+    "category": "组织人事",
+    "kind": "应用"
+  },
+  {
+    "name": "创新创业管理系统",
+    "url": "https://cxcy.neu.edu.cn/",
+    "category": "科研创新",
+    "kind": "应用"
+  },
+  {
+    "name": "智慧教室",
+    "url": "http://zhjs.neu.edu.cn/",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "知识产权运营管理平台",
+    "url": "http://neuip.neu.edu.cn",
+    "category": "科研创新",
+    "kind": "应用"
+  },
+  {
+    "name": "网络计费系统",
+    "url": "http://ipgw.neu.edu.cn:8800/sso/default/neusoft",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "学工系统",
+    "url": "https://xg.neu.edu.cn/xsfw/sys/swmxggzptapp/*default/index.do",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "CG实验平台",
+    "url": "http://neucsecg.neu.edu.cn",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "教学质量监控与评价平台",
+    "url": "http://zljk.neu.edu.cn",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "场馆中心",
+    "url": "http://219.216.96.64/redirect/cas/login",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "站群系统",
+    "url": "http://adminweb.neu.edu.cn",
+    "category": "管理决策",
+    "kind": "应用"
+  },
+  {
+    "name": "网信服务问题反馈",
+    "url": "https://plat.neu.edu.cn/xwb-support/mobile/add",
+    "category": "校园生活",
+    "kind": "应用"
+  },
+  {
+    "name": "化学品实验平台",
+    "url": "http://whp.neu.edu.cn/neu/public/",
+    "category": "科研创新",
+    "kind": "应用"
+  },
+  {
+    "name": "校内电话簿",
+    "url": "https://plat.neu.edu.cn/telephone-directory/",
+    "category": "校园生活",
+    "kind": "应用"
+  },
+  {
+    "name": "公用房管理系统",
+    "url": "http://210.30.202.99/extend_vgo/cas/login",
+    "category": "财务资产",
+    "kind": "应用"
+  },
+  {
+    "name": "规范性文件查询",
+    "url": "https://plat.neu.edu.cn/normative-document/documents",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "巡检助手",
+    "url": "https://plat.neu.edu.cn/inspection/pcservice",
+    "category": "行政办公",
+    "kind": "应用"
+  },
+  {
+    "name": "公文材料传递服务",
+    "url": "https://plat.neu.edu.cn/officialdocumenttransmission/pcservice",
+    "category": "行政办公",
+    "kind": "应用"
+  },
+  {
+    "name": "教育资讯聚合平台",
+    "url": "http://tszs.neu.edu.cn/",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "智搜平台",
+    "url": "https://so.neu.edu.cn/#/accessLogin?searchWord=",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "毕业生就业信息网",
+    "url": "http://job.neu.edu.cn/",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "国际学术资源访问（需登录国际学术VPN）",
+    "url": "https://scholar.edu.cn",
+    "category": "公共服务",
+    "kind": "应用"
+  },
+  {
+    "name": "会议预约地址",
+    "url": "http://210.30.206.223:8088/signal_web/into/201/3",
+    "category": "行政办公",
+    "kind": "应用"
+  },
+  {
+    "name": "教务系统（旧）",
+    "url": "http://219.216.96.4/eams",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "研究生系统（旧）",
+    "url": "http://210.30.200.57/gmis5/oauthLogin/dbdxLogin",
+    "category": "教学学习",
+    "kind": "应用"
+  },
+  {
+    "name": "中文在籍证明",
+    "url": "https://ehall.neu.edu.cn/db_portal/guide?id=72FBA980-7752-449F-99AE-C912F934B722",
+    "category": "证明打印",
+    "kind": "服务"
+  },
+  {
+    "name": "英文在籍证明",
+    "url": "https://ehall.neu.edu.cn/db_portal/guide?id=72FBA980-7752-449F-99AE-C912F934B722",
+    "category": "证明打印",
+    "kind": "服务"
+  },
+  {
+    "name": "中文成绩单",
+    "url": "https://ehall.neu.edu.cn/db_portal/guide?id=2325B038-9B8F-4F64-9D46-7B9C649C79FB",
+    "category": "证明打印",
+    "kind": "服务"
+  },
+  {
+    "name": "英文成绩单",
+    "url": "https://ehall.neu.edu.cn/db_portal/guide?id=2325B038-9B8F-4F64-9D46-7B9C649C79FB",
+    "category": "证明打印",
+    "kind": "服务"
+  },
+  {
+    "name": "正版软件平台",
+    "url": "http://software.neu.edu.cn/main.htm",
+    "category": "正版软件",
+    "kind": "服务"
+  },
+  {
+    "name": "微软 Office 办公",
+    "url": "http://ms.neu.edu.cn/",
+    "category": "正版软件",
+    "kind": "服务"
+  },
+  {
+    "name": "福昕高级 PDF",
+    "url": "http://software.neu.edu.cn/2020/1202/c8248a200780/page.htm",
+    "category": "正版软件",
+    "kind": "服务"
+  },
+  {
+    "name": "小牛翻译",
+    "url": "http://software.neu.edu.cn/2021/0727/c8281a201677/page.htm",
+    "category": "正版软件",
+    "kind": "服务"
+  },
+  {
+    "name": "招聘信息查询",
+    "url": "http://job.neu.edu.cn/",
+    "category": "就业服务",
+    "kind": "服务"
+  },
+  {
+    "name": "招聘会安排",
+    "url": "http://job.neu.edu.cn/teachin",
+    "category": "就业服务",
+    "kind": "服务"
+  },
+  {
+    "name": "毕业推荐表打印",
+    "url": "http://job.neu.edu.cn/affair/rinfo",
+    "category": "就业服务",
+    "kind": "服务"
+  },
+  {
+    "name": "就业协议签订",
+    "url": "http://job.neu.edu.cn/melectronic/mstudent/online",
+    "category": "就业服务",
+    "kind": "服务"
+  },
+  {
+    "name": "线上缴费",
+    "url": "https://pay.neu.edu.cn/",
+    "category": "生活便利",
+    "kind": "服务"
+  },
+  {
+    "name": "火车票优惠",
+    "url": "https://ehall.neu.edu.cn/service/v2/matter/detail?id=1136",
+    "category": "生活便利",
+    "kind": "服务"
+  },
+  {
+    "name": "后勤报修",
+    "url": "http://hqfwdt.neu.edu.cn/repairredirect/website/index",
+    "category": "生活便利",
+    "kind": "服务"
+  },
+  {
+    "name": "东北大学主页",
+    "url": "https://www.neu.edu.cn",
+    "category": "系统直通车",
+    "kind": "服务"
+  },
+  {
+    "name": "东北大学新闻网",
+    "url": "http://news.neu.edu.cn",
+    "category": "系统直通车",
+    "kind": "服务"
+  },
+  {
+    "name": "校长直通车",
+    "url": "https://personal.neu.edu.cn/portal",
+    "category": "系统直通车",
+    "kind": "服务"
+  },
+  {
+    "name": "中华人民共和国教育部",
+    "url": "http://www.moe.gov.cn",
+    "category": "系统直通车",
+    "kind": "服务"
+  },
+  {
+    "name": "中华人民共和国科技部",
+    "url": "https://www.most.gov.cn",
+    "category": "系统直通车",
+    "kind": "服务"
+  },
+  {
+    "name": "国家自然科学基金委",
+    "url": "https://www.nsfc.gov.cn",
+    "category": "系统直通车",
+    "kind": "服务"
+  }
+]

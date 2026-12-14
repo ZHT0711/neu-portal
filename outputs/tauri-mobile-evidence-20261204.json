@@ -1,0 +1,207 @@
+{
+  "date": "2026-12-04",
+  "realSchoolAccountUsed": false,
+  "native": {
+    "passed": true,
+    "syntheticOnly": true,
+    "serial": "emulator-5584",
+    "sdk": "36",
+    "installedApkSha256": "f0500ac179025c8c8af680ce214284db2831217cf88963155d80394558180f65",
+    "browser": "133.0.6943.137",
+    "nativeToolbar": {
+      "densityDpi": 420,
+      "buttonHeightPx": 126
+    },
+    "interceptedRequests": [
+      "https://pass.neu.edu.cn/tpass/login",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/index.html",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/schoolCalendars.do",
+      "https://jwxt.neu.edu.cn/jwapp/sys/homeapp/api/home/student/scores.do",
+      "https://www.icourse163.org/",
+      "https://mooc1.chaoxing.com/",
+      "https://www.icourse163.org/",
+      "https://www.icourse163.org/",
+      "https://webvpn.neu.edu.cn/http/62304135386136393339346365373340baf6bc2bc4cb43c8bc1d6f66c806db/path",
+      "http://jwxt.neu.edu.cn/path"
+    ],
+    "blockedOtherRequests": 0,
+    "checks": [
+      "identity origins reject HTTP including case and trailing-dot variants",
+      "embedded Android main WebView",
+      "native service WebView",
+      "remote IPC denied",
+      "arbitrary script command denied",
+      "actual native return preserves service document",
+      "fixed grade script and callbacks",
+      "cancellation rejects delayed result",
+      "same-URL replacement revokes request and destroys old WebView",
+      "system Back navigates before returning to app and preserving sync",
+      "closed service rejected",
+      "MOOC and Chaoxing native cookie callbacks reject absent identity before HTTP",
+      "logout clears uncaptured native webpage Cookies",
+      "native WebVPN selection and direct unwrapping preserve query and fragment",
+      "native UA toggle updates navigator and request headers, restores device UA, retains Cookies",
+      "native copy action pastes current URL through emulator clipboard",
+      "native authentication navigation rejects external platform, campus HTTP and nonstandard TLS port"
+    ]
+  },
+  "network": {
+    "settled": true,
+    "success": true,
+    "array": true,
+    "elapsedMs": 1094,
+    "scope": "Rust public portal HTTPS request, no account credentials; a returned error proves settlement, not a successful TLS handshake"
+  },
+  "strictAndroidCliBuildPassed": true,
+  "instrumentationBuildExit": 0,
+  "mobileSmokeScriptExit": 0,
+  "apkBytes": 402076344,
+  "androidPolicy": {
+    "installedPolicyTestPassed": true,
+    "test": "NetworkPolicyTest",
+    "beforeApkSha256": "ea3bf8cb7d0bd78bf7312ae67b0135f9ba773d1084f13c61d19b322eb2345cc7",
+    "counterexample": "Previous installed APK denied cleartext for jwxt.neu.edu.cn",
+    "allowedLegacyHostCount": 16,
+    "deniedHostCount": 7,
+    "allowedLocalHostCount": 3,
+    "releaseMergedManifestReferencesSameConfig": true,
+    "releaseRuntimeTested": false,
+    "scope": "Android36 installed debug APK NetworkSecurityPolicy query plus release merged manifest check; no real legacy campus server request"
+  },
+  "ios": {
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
+    "buildSucceeded": true,
+    "runtime": {
+      "passed": true,
+      "simulator": "679265AF-4DFE-4DF0-9F2F-44BFA5802AC3",
+      "bundle": "cn.neu.portal.desktop",
+      "pid": 11847,
+      "observationSeconds": 8,
+      "screenshotSha256": "812af66e546baa71908565aac5fbeda47dfa8f24d5488fba7f022a8e0665824c",
+      "scope": "Fresh simulator installation, native startup and process survival only; no school credentials or business workflow validation"
+    },
+    "metadata": {
+      "passed": true,
+      "webContentHttpAllowed": true,
+      "usageDescriptions": {
+        "NSCameraUsageDescription": "允许校园网页在您授权后使用摄像头进行拍照、扫码或视频。",
+        "NSMicrophoneUsageDescription": "允许校园网页在您授权后使用麦克风进行录音或音视频通话。",
+        "NSLocationWhenInUseUsageDescription": "允许校园网页在您授权后获取当前位置，用于定位、签到等功能。"
+      },
+      "scope": "Built Info.plist metadata only; no permission grant or campus HTTP runtime assertion"
+    }
+  },
+  "windows": {
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
+    "rustReleaseTests": 52,
+    "domainTests": 28,
+    "uiSmokePassed": true
+  },
+  "logout": {
+    "counterexampleApkSha256": "e94143a9aaad56a5886e482a7470cf2dcdc1b43fc465d06b069f5399bcd77e3c",
+    "counterexample": "Synthetic Cookie set by the service page and absent from StoredState survives logout and reopening",
+    "redExit": 1,
+    "greenExit": 0,
+    "androidRuntimePassed": true,
+    "windowsStrictReleaseTests": 46,
+    "iosRuntimeTested": false,
+    "logs": [
+      "prototypes/tauri/outputs/logout-cookie-red.log",
+      "prototypes/tauri/outputs/logout-cookie-green.log"
+    ],
+    "scope": "Android36 intercepted webpage fixture, no real school account; iOS source change requires the new commit CI and has no logout runtime assertion"
+  },
+  "transport": {
+    "counterexamples": [
+      "Catalog HTTP jwxt URL rejected",
+      "Nonstandard CAS TLS port accepted",
+      "HTTP CAS redirect accepted by VPN exchange"
+    ],
+    "redTests": {
+      "passed": 3,
+      "failed": 3,
+      "exit": 101
+    },
+    "greenStrictWindowsTests": 50,
+    "greenExit": 0,
+    "androidSmokeExit": 0,
+    "realSchoolExchangeTested": false,
+    "scope": "URL policy helpers and Android fixture/public HTTPS; does not prove real CAS/WebVPN exchange or browser route integration"
+  },
+  "browserRoute": {
+    "sharedDesktopMobileImplementation": true,
+    "androidActualDestinationsPassed": [
+      "WebVPN wrapping of campus HTTP",
+      "Direct unwrapping of previously wrapped campus URL",
+      "Query/fragment preservation"
+    ],
+    "unitTestCoverage": [
+      "direct/webvpn/auto",
+      "auto personal portal exception",
+      "legacy IP port roundtrip",
+      "CAS and external learning platforms remain direct",
+      "malformed encoded host rejection"
+    ],
+    "windowsStrictReleaseTests": 51,
+    "realSchoolExchangeTested": false,
+    "iosBusinessRuntimeTested": false,
+    "scope": "Android36 intercepted pages, shared route helpers, no school credentials or proof of all network transitions"
+  },
+  "lastValidatedBaseCi": {
+    "commit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410,
+    "allFourJobsSuccessful": true,
+    "includesNewMenuAndIosOverlay": true,
+    "includesAuthenticationHardening": true,
+    "includesScheduleDateChanges": false
+  },
+  "mobileTools": {
+    "androidRuntimePassed": true,
+    "androidNativeMenuActionsTested": [
+      "Desktop/mobile UA updates navigator and document request headers",
+      "Device default UA restored",
+      "Synthetic Cookies retained through both switches",
+      "Native copy followed by real paste of current URL",
+      "48dp control height at 420dpi measures 126px"
+    ],
+    "externalBrowserOsDispatchTested": false,
+    "iosSwiftSyntaxParsed": true,
+    "iosMetadataSourceParsed": true,
+    "iosBuiltMetadataVerified": true,
+    "iosToolsRuntimeTested": false,
+    "scope": "Android36 native controls/intercepted pages; iOS tools compiled and final Info.plist checked in 20b9c2c CI, no iOS menu, permission or campus HTTP business operation assertions",
+    "iosToolsCodeCompiled": true,
+    "iosToolsCompiledCommit": "20b9c2c12a0fddf70f85b5173fc2fd098b4c0dce"
+  },
+  "authenticationNavigation": {
+    "rustCounterexample": "https://pass.neu.edu.cn:4443/tpass/login accepted by the authentication window policy",
+    "rustRedExit": 101,
+    "androidCounterexample": "CAS native fixture actually navigated to https://www.icourse163.org/login-scope-fixture",
+    "androidCounterexampleApkSha256": "b1b81271b82d1712b7947ba9bab9c904470cb201455ebd2f8bbcd3790ebc886b",
+    "androidRedExit": 1,
+    "iosSourceCounterexample": "Login navigation reused service policy, which allows legacy campus HTTP",
+    "androidGreenExit": 0,
+    "windowsGreenExit": 0,
+    "windowsStrictTests": 52,
+    "androidRuntimeDeniedTargets": [
+      "https://www.icourse163.org/login-scope-fixture",
+      "http://jwxt.neu.edu.cn/login-scope-fixture",
+      "https://pass.neu.edu.cn:4443/login-scope-fixture"
+    ],
+    "iosHardeningCompiled": true,
+    "iosNavigationRuntimeTested": false,
+    "scope": "Concrete Rust assertion and Android native runtime counterexamples; finite intercepted denial cases after fix, not a proof over all platform navigation traces",
+    "compiledCommit": "bdda624625e3e2c28a895d5102091cd1b8e86de1",
+    "ci": 47267441410
+  }
+}

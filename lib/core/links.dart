@@ -62,7 +62,7 @@ class AppLinks {
         return;
       }
     }
-    await state.prepareBrowserAccess(force: true);
+    await state.prepareBrowserAccess(url: url);
     final target = Uri.parse(state.browserURL(url));
     final ok = await launchUrl(
       target,

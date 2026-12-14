@@ -31,11 +31,12 @@ class _GradesPageState extends State<GradesPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final active = TickerMode.valuesOf(context).enabled;
     final state = AppScope.of(context);
-    if (state.mode == SessionMode.live && !state.gradesLoading &&
+    if (active && state.mode == SessionMode.live && !state.gradesLoading &&
         state.gradesUpdatedAt == null && state.gradesError == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) state.loadGrades();
+        if (mounted && TickerMode.valuesOf(context).enabled) state.loadGrades();
       });
     }
   }

@@ -319,6 +319,9 @@ class PortalClient {
 
   /// WebVPN 网关模式：校外门户 HTML 会被学校重定向进网关，开启后门户/教务请求改走网关。
   bool webvpnOn = false;
+  bool _portalViaGateway = false;
+  bool get portalUsesWebVPN => accessMode == AccessMode.webvpn ||
+      (accessMode == AccessMode.auto && _portalViaGateway);
   AccessMode _accessMode = AccessMode.auto;
   AccessMode get accessMode => _accessMode;
   set accessMode(AccessMode value) {
@@ -391,12 +394,15 @@ class PortalClient {
     if (ua.trim().isNotEmpty) _userAgentOverride = ua.trim();
   }
 
-  Map<String, String> _headers(Uri uri, {bool xhr = false}) => {
-        'User-Agent': _userAgentOverride ?? _ua,
-        'Accept': 'application/json, text/html, */*',
-        if (xhr) 'X-Requested-With': 'XMLHttpRequest',
-        if (_cookies.headerFor(uri) != null) 'Cookie': _cookies.headerFor(uri)!,
-      };
+  Map<String, String> _headers(Uri uri, {bool xhr = false}) {
+    final cookie = _cookies.headerFor(uri);
+    return {
+      'User-Agent': _userAgentOverride ?? _ua,
+      'Accept': 'application/json, text/html, */*',
+      if (xhr) 'X-Requested-With': 'XMLHttpRequest',
+      'Cookie': ?cookie,
+    };
+  }
 
   /// Uses the same redirect/cookie/UA transport for platform readers.
   Future<({String text, Uri url})> readDocument(String url, {
@@ -426,8 +432,15 @@ class PortalClient {
       _cookies.absorb(req.url, resp);
       final loc = resp.headers['location'];
       if (resp.statusCode >= 300 && resp.statusCode < 400 && loc != null) {
-        final next = Uri.parse(maybeWrap(req.url.resolve(loc).toString()));
-        await resp.stream.drain<void>();
+        final target = req.url.resolve(loc);
+        if (accessMode == AccessMode.auto &&
+            Uri.tryParse(WebVPN.unwrap('${req.url}'))?.host == 'personal.neu.edu.cn' &&
+            target.host == 'webvpn.neu.edu.cn') {
+          _portalViaGateway = true;
+          webvpnOn = true;
+        }
+        final next = Uri.parse(maybeWrap(target.toString()));
+        await resp.stream.drain<void>().timeout(const Duration(seconds: 10));
         final isGet = resp.statusCode == 301 ||
             resp.statusCode == 302 ||
             resp.statusCode == 303;
@@ -466,7 +479,7 @@ class PortalClient {
     if (cleanUsername.isEmpty || cleanPassword.isEmpty) {
       throw PortalException('学号/工号或密码不能为空');
     }
-    await prepareAccess();
+    await preparePortalAccess();
     final loginUri = Uri.parse(kNeuCasLoginUrl);
 
     // 1. 取登录页，解析 lt / execution
@@ -521,8 +534,7 @@ class PortalClient {
       final rawMsg = m?.group(1)?.replaceAll(RegExp(r'<[^>]+>'), '').trim();
       if (rawMsg != null && rawMsg.isNotEmpty && !rawMsg.contains('null')) {
         if (rawMsg.contains('账号不存在')) {
-          throw PortalException(
-              '账号不存在：若当前使用 5G/4G 移动网络或在校外，学校统一认证会拦截公网直连鉴权（返回账号不存在）。请切换至校园网 WiFi，或先连接校园 WebVPN。');
+          throw PortalException('账号不存在，请检查学号/工号；也可通过网页版完成认证');
         }
         throw PortalException(rawMsg);
       }
@@ -603,36 +615,29 @@ class PortalClient {
   /// 当前线路要求登录时，重新选路并尝试用现有 CAS 会话续接。
   Future<PortalUser?>? _portalValidation;
 
+  int _sessionRevision = 0;
+
   Future<PortalUser?> validateSavedSession() =>
-      _portalValidation ??= _validatePortalSession().whenComplete(() {
+      _portalValidation ??= _validatePortalSession().then((user) {
+        _sessionRevision++;
+        return user;
+      }).whenComplete(() {
         _portalValidation = null;
       });
 
   Future<PortalUser?> _validatePortalSession() async {
     final retained = sessionCookies();
     try {
-      await prepareAccess();
+      await preparePortalAccess();
       try {
         return await _readPortalUser();
       } on PortalException catch (error) {
         if (!error.sessionExpired) rethrow;
       }
 
-      if (accessMode == AccessMode.auto) {
-        final wasOnGateway = webvpnOn;
-        invalidateAccessRoute();
-        await prepareAccess();
-        if (wasOnGateway != webvpnOn) {
-          try {
-            return await _readPortalUser();
-          } on PortalException catch (error) {
-            if (!error.sessionExpired) rethrow;
-          }
-        }
-      }
-
-      if (hasCasSession || (webvpnOn && _hasGatewayCasSession)) {
-        if (webvpnOn) await _exchangeWebVPNTicket();
+      // Public CAS can renew the portal without probing or authenticating VPN.
+      if (hasCasSession || (portalUsesWebVPN && _hasGatewayCasSession)) {
+        if (portalUsesWebVPN) await _exchangeWebVPNTicket();
         final service = Uri.parse(kNeuCasLoginUrl).queryParameters['service']!;
         final response = await _get(_casServiceUrl(service));
         final html = await _respText(response);
@@ -640,6 +645,18 @@ class PortalClient {
         if (user != null && !_requiresPortalAuthentication(response, html)) {
           return user;
         }
+        try {
+          return await _readPortalUser();
+        } on PortalException catch (error) {
+          if (!error.sessionExpired) rethrow;
+        }
+      }
+      // Keep compatibility with sessions established through a real gateway
+      // redirect, including older installations with only proxy cookies.
+      if (accessMode == AccessMode.auto && !portalUsesWebVPN &&
+          (hasWebVPNTicket || _hasGatewayCasSession)) {
+        _portalViaGateway = true;
+        webvpnOn = true;
         return await _readPortalUser();
       }
       throw PortalException('当前线路需要重新认证', sessionExpired: true);
@@ -658,10 +675,25 @@ class PortalClient {
     http.Request('GET', uri)..headers.addAll(_headers(uri, xhr: xhr)),
   );
 
+  bool _reuseSavedGateway(http.StreamedResponse response) {
+    if (accessMode != AccessMode.auto || !hasWebVPNTicket ||
+        response.request?.url.host != 'personal.neu.edu.cn' ||
+        !{403, 502, 503, 504}.contains(response.statusCode)) {
+      return false;
+    }
+    _portalViaGateway = true;
+    webvpnOn = true;
+    return true;
+  }
+
   Future<PortalUser?> _readPortalUser() async {
     final uri = Uri.parse(maybeWrap(portalBase));
-    final resp = await _get(uri);
-    final html = await _respText(resp);
+    var resp = await _get(uri);
+    var html = await _respText(resp);
+    if (_reuseSavedGateway(resp)) {
+      resp = await _get(Uri.parse(maybeWrap(portalBase)));
+      html = await _respText(resp);
+    }
     if (_requiresPortalAuthentication(resp, html)) {
       throw PortalException('当前线路需要重新认证', sessionExpired: true);
     }
@@ -774,7 +806,14 @@ class PortalClient {
     return Uri.parse(maybeWrap(direct.toString()));
   }
 
-  Future<bool> _exchangeWebVPNTicket() async {
+  Future<bool>? _webVPNExchange;
+
+  Future<bool> _exchangeWebVPNTicket() =>
+      _webVPNExchange ??= _performWebVPNExchange().whenComplete(() {
+        _webVPNExchange = null;
+      });
+
+  Future<bool> _performWebVPNExchange() async {
     final epoch = _accessEpoch;
     final response = await _get(_casServiceUrl(WebVPN.casService));
     final html = await _respText(response);
@@ -789,7 +828,8 @@ class PortalClient {
   /// 优先复用网关票据，必要时用当前线路的 CAS 会话换票。
   Future<bool> ensureWebVPN() async {
     if (accessMode == AccessMode.direct ||
-        (accessMode == AccessMode.auto && _campusProbeResult == true)) {
+        (accessMode == AccessMode.auto && _campusProbeResult == true &&
+            !_portalViaGateway)) {
       return false;
     }
     if (_cookies.hasWebVPNTicket()) {
@@ -812,7 +852,15 @@ class PortalClient {
     return false;
   }
 
-  /// 统一登录、接口和浏览器线路，同一轮并行请求共用探测及换票。
+  /// Public portal/CAS requests do not depend on campus-only host probes.
+  Future<void> preparePortalAccess() {
+    if (accessMode != AccessMode.auto) return prepareAccess();
+    if (!_portalViaGateway) return Future.value();
+    webvpnOn = true;
+    return ensureWebVPN().then((_) {});
+  }
+
+  /// Probe and authenticate the gateway only when opening an internal service.
   Future<void> prepareAccess() {
     return _accessPreparation ??= _prepareAccess().whenComplete(() {
       _accessPreparation = null;
@@ -823,6 +871,7 @@ class PortalClient {
     final epoch = _accessEpoch;
     final campus = accessMode == AccessMode.auto ? await isCampusNet() : false;
     if (epoch != _accessEpoch) return _prepareAccess();
+    if (campus && accessMode == AccessMode.auto) _portalViaGateway = false;
     webvpnOn = switch (accessMode) {
       AccessMode.auto => !campus,
       AccessMode.direct => false,
@@ -842,14 +891,20 @@ class PortalClient {
         Uri.tryParse(direct)?.host == 'pass.neu.edu.cn') {
       return WebVPN.wrap(direct);
     }
+    final host = Uri.tryParse(direct)?.host;
+    if (accessMode == AccessMode.auto &&
+        host == 'personal.neu.edu.cn') {
+      return _portalViaGateway ? WebVPN.wrap(direct) : direct;
+    }
     return webvpnOn && WebVPN.supports(direct) ? WebVPN.wrap(direct) : direct;
   }
 
-  /// WebView 会话回收后：若已持有网关票据则直接进入网关模式。
+  /// A proxy-only saved session keeps its established portal route.
   void adoptGatewayTicket() {
     if (accessMode != AccessMode.direct &&
         _campusProbeResult != true &&
-        _cookies.hasWebVPNTicket()) {
+        _cookies.hasWebVPNTicket() && !isLoggedIn && !hasCasSession) {
+      _portalViaGateway = true;
       webvpnOn = true;
     }
   }
@@ -971,23 +1026,31 @@ class PortalClient {
 
   Future<Map<String, dynamic>> _api(String path,
       {Map<String, Object?>? query}) async {
-    await prepareAccess();
+    await preparePortalAccess();
     final canRecover = hasLoginSession;
+    final revision = _sessionRevision;
     Future<http.StreamedResponse> read() => _get(
       Uri.parse(maybeWrap('$portalBase/$path')).replace(queryParameters: query),
       xhr: true,
     );
     var resp = await read();
     var body = await _respText(resp);
+    if (_reuseSavedGateway(resp)) {
+      resp = await read();
+      body = await _respText(resp);
+    }
     bool rejected() => _requiresPortalAuthentication(resp, body) ||
         _gatewayRejected(resp, body);
     if (canRecover && rejected()) {
-      await validateSavedSession();
+      if (revision == _sessionRevision) await validateSavedSession();
       resp = await read();
       body = await _respText(resp);
     }
     if (rejected()) {
       throw PortalException('当前线路需要重新认证', sessionExpired: true);
+    }
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw PortalException('门户暂时不可用（${resp.statusCode}）');
     }
     if (body.isEmpty) throw PortalException('接口返回为空');
     final j = jsonDecode(body);
@@ -1145,36 +1208,43 @@ class PortalClient {
       final d = await _api('personal/frontend/data/items',
           query: {'type': 'personal_data'});
       final list = (d['data'] as List?) ?? const [];
-      final out = <DataCard>[];
-      for (final it in list.whereType<Map>()) {
-        final name = '${it['name'] ?? ''}';
-        if (name.isEmpty) continue;
-        var value = '—';
-        // 值在详情接口里，容错解析
-        try {
-          final id = '${it['id'] ?? ''}';
-          if (id.isNotEmpty) {
-            final det = await _api('personal/frontend/data/detail',
-                query: {'id': id});
-            final inner = det['data'];
-            for (final cand in [
-              if (inner is Map) inner['value'],
-              if (inner is Map) inner['data'],
-              if (inner is Map) inner['text'],
-              inner,
-            ]) {
-              if (cand == null) continue;
-              final s = '$cand';
-              if (s.isNotEmpty && s.length <= 12) {
-                value = s;
-                break;
+      final items = list.whereType<Map>()
+          .where((it) => '${it['name'] ?? ''}'.isNotEmpty).toList();
+      final out = List<DataCard?>.filled(items.length, null);
+      var next = 0;
+      Future<void> worker() async {
+        while (next < items.length) {
+          final index = next++;
+          final it = items[index];
+          var value = '—';
+          try {
+            final id = '${it['id'] ?? ''}';
+            if (id.isNotEmpty) {
+              final det = await _api('personal/frontend/data/detail',
+                  query: {'id': id});
+              final inner = det['data'];
+              for (final cand in [
+                if (inner is Map) inner['value'],
+                if (inner is Map) inner['data'],
+                if (inner is Map) inner['text'],
+                inner,
+              ]) {
+                if (cand == null) continue;
+                final text = '$cand';
+                if (text.isNotEmpty && text.length <= 12) {
+                  value = text;
+                  break;
+                }
               }
             }
-          }
-        } catch (_) {}
-        out.add(DataCard(name, value));
+          } catch (_) {}
+          out[index] = DataCard('${it['name']}', value);
+        }
       }
-      return out;
+      await Future.wait([
+        for (var i = 0; i < 4 && i < items.length; i++) worker(),
+      ]);
+      return out.cast<DataCard>();
     } catch (_) {
       return const [];
     }
@@ -1191,7 +1261,7 @@ class PortalClient {
   }
 
   Future<String> _jwxtLikeGet(String ep) async {
-    await prepareAccess();
+    await preparePortalAccess();
     final u = maybeWrap('$portalBase/$ep');
     final req = http.Request('GET', Uri.parse(u))
       ..headers.addAll(_headers(Uri.parse(u)));
@@ -1258,7 +1328,7 @@ class PortalClient {
   }
 
   static Future<String> _respText(http.StreamedResponse resp) async {
-    final bytes = await resp.stream.toBytes();
+    final bytes = await resp.stream.toBytes().timeout(const Duration(seconds: 10));
     return utf8.decode(bytes, allowMalformed: true);
   }
 

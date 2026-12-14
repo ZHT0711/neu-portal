@@ -1,0 +1,24 @@
+{
+  "name": "智慧东大",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort --port 1420",
+    "build": "tsc --noEmit && vite build",
+    "test:native-policy": "node tools/test-native-policy.mjs",
+    "test:architecture": "node tools/check-architecture.mjs",
+    "check:frontend": "npm run test:architecture && npm run build && node tools/test-domain.mjs",
+    "test:ui": "node tools/smoke-ui.cjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.4",
+    "playwright": "^1.65.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5"
+  }
+}

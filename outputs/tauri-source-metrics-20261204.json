@@ -1,0 +1,1383 @@
+{
+  "method": "tracked source; physical lines including blanks/comments/tests/generated native source; no unrelated untracked directories; stage intended new source before measuring",
+  "extensions": [
+    ".c",
+    ".cc",
+    ".cjs",
+    ".cpp",
+    ".css",
+    ".cxx",
+    ".dart",
+    ".gradle",
+    ".h",
+    ".hpp",
+    ".html",
+    ".java",
+    ".js",
+    ".jsx",
+    ".kt",
+    ".kts",
+    ".m",
+    ".mjs",
+    ".mm",
+    ".ps1",
+    ".py",
+    ".rs",
+    ".sh",
+    ".swift",
+    ".ts",
+    ".tsx"
+  ],
+  "baselineRef": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
+  "headAtMeasurement": "e4f64e67ebd5c9203c12e0aaf9fa7e2cefa74322",
+  "baseline": {
+    "ref": "6906ee15c2d2ba011fc513c7f84332960ffc74f0",
+    "repository": {
+      "files": 80,
+      "rawLines": 20095,
+      "bytes": 727945
+    },
+    "flutterLib": {
+      "files": 35,
+      "rawLines": 14041,
+      "bytes": 499260
+    },
+    "tauriClientWithNativeAndTools": {
+      "files": 0,
+      "rawLines": 0,
+      "bytes": 0
+    },
+    "files": [
+      {
+        "path": "android/app/build.gradle.kts",
+        "lines": 62,
+        "bytes": 1827,
+        "sha256": "520f6cc8a6772f67835dc9550d3cc19a6d416119b76fbf97ee2f48dce8547406"
+      },
+      {
+        "path": "android/app/src/main/kotlin/cn/edu/neu/neu_portal/MainActivity.kt",
+        "lines": 134,
+        "bytes": 7501,
+        "sha256": "c57dd9cd70bc6c06b45d3728f7aaa67e857a436e2bc0d76ed53ab4e4bb84bae0"
+      },
+      {
+        "path": "android/build.gradle.kts",
+        "lines": 24,
+        "bytes": 537,
+        "sha256": "6a26dba2cb8dfba1e74f540b0d17a89d96c1301d3c3bfda14348bed257fddcba"
+      },
+      {
+        "path": "android/settings.gradle.kts",
+        "lines": 26,
+        "bytes": 770,
+        "sha256": "016759283e88ade6eba92910583feeef88b962839b957aa414296afd2952d122"
+      },
+      {
+        "path": "assets/bridges/card.js",
+        "lines": 134,
+        "bytes": 7669,
+        "sha256": "ab602644edb7ecb83a9036c1658895e7efec1e4d828ced8a1c4eb747aa846d2c"
+      },
+      {
+        "path": "assets/bridges/cg.js",
+        "lines": 103,
+        "bytes": 6693,
+        "sha256": "4c46da60d47fb80a09efff6bc4ee489a6a4c5b731bca7b2c77377190c465bc55"
+      },
+      {
+        "path": "assets/bridges/chaoxing_page.js",
+        "lines": 30,
+        "bytes": 2243,
+        "sha256": "296f0a14c3d41936b2e8339aa213f532e9b70767c145d88b1962a5918736993d"
+      },
+      {
+        "path": "assets/bridges/grades.js",
+        "lines": 35,
+        "bytes": 2022,
+        "sha256": "7d32d669466d907dff15a718edc8a2c7f436c337977b3a3ba42e7777acac2f61"
+      },
+      {
+        "path": "assets/bridges/mooc_course.js",
+        "lines": 50,
+        "bytes": 2935,
+        "sha256": "59b77ff50400200fc956f47825b5f9092dd18ee529a985ffb214e55ed0c6310a"
+      },
+      {
+        "path": "assets/bridges/mooc_discover.js",
+        "lines": 26,
+        "bytes": 1336,
+        "sha256": "fabd2cc96735265fda21fb8b6d033804dafaa4844c57399f15582a7c82d5e150"
+      },
+      {
+        "path": "assets/bridges/mooc_parser.js",
+        "lines": 346,
+        "bytes": 12469,
+        "sha256": "6d8b86a61f01f3dac38b676eeb86a05933b6fe732c9cf738d1fdd5b6e9d76299"
+      },
+      {
+        "path": "ios/Runner/AppDelegate.swift",
+        "lines": 63,
+        "bytes": 3182,
+        "sha256": "dfe0f202cc6fb40dd10dc549d69ffcfd8c3377031cdaf83b6f908b80c9cf29c4"
+      },
+      {
+        "path": "ios/Runner/Runner-Bridging-Header.h",
+        "lines": 1,
+        "bytes": 38,
+        "sha256": "1a8d11d01d1cc92c650c9c9ed35299240052d4683a15a719a2315ef44185e074"
+      },
+      {
+        "path": "ios/Runner/SceneDelegate.swift",
+        "lines": 6,
+        "bytes": 76,
+        "sha256": "add68b905971dedfcc0d0b5b7118030de5925ba8c081ad9815463699e3a444ad"
+      },
+      {
+        "path": "ios/RunnerTests/RunnerTests.swift",
+        "lines": 12,
+        "bytes": 285,
+        "sha256": "5e8f4908dacea6f29b2a790e4d38bf5fded69096063f9a27a2f21584d62b30c0"
+      },
+      {
+        "path": "lib/app.dart",
+        "lines": 126,
+        "bytes": 4110,
+        "sha256": "1ea66418d80cf8b88e1b79fe6038fc5397ea83d653922b17fac6c89ce0913f7d"
+      },
+      {
+        "path": "lib/core/app_state.dart",
+        "lines": 1232,
+        "bytes": 40974,
+        "sha256": "ae9e4e468460f49b49b7c8e15594bb5a7c38d990276e81ef3c968e7384523faf"
+      },
+      {
+        "path": "lib/core/browser_bridge.dart",
+        "lines": 98,
+        "bytes": 3340,
+        "sha256": "c202a21f4334f454d70bf2049b39a23d573483ccdf322f3ff58f6cf3aa0048a6"
+      },
+      {
+        "path": "lib/core/card.dart",
+        "lines": 40,
+        "bytes": 1204,
+        "sha256": "6a020ebdd574bf44f61926b71ae183cf65315aacc4b134da3ce0bf4440351f55"
+      },
+      {
+        "path": "lib/core/cas_crypto.dart",
+        "lines": 67,
+        "bytes": 2481,
+        "sha256": "570a20421860fa67930525f1bb44fe463e12eaebc68ba506be74f409ae0d8f18"
+      },
+      {
+        "path": "lib/core/demo_data.dart",
+        "lines": 198,
+        "bytes": 20235,
+        "sha256": "1e0d67bfdc8815d0dd5c1b2c76dac7e02902db9e4ca4d0f1fba68307fd01870c"
+      },
+      {
+        "path": "lib/core/grade_report.dart",
+        "lines": 92,
+        "bytes": 2720,
+        "sha256": "5e9ccc4c2bfecb5465b9144a87d35e78ad674d75978021c4ba8fe2f91eb05f12"
+      },
+      {
+        "path": "lib/core/ios_glass.dart",
+        "lines": 449,
+        "bytes": 13391,
+        "sha256": "f97cc6c0a078a5eac5bad2578f706d25c44567fe8777c8243d74225d472965d5"
+      },
+      {
+        "path": "lib/core/learning.dart",
+        "lines": 348,
+        "bytes": 11409,
+        "sha256": "ea8c3fdd14081b16139e7a663a44ba8e538075d84a597e4263a5971447693b2d"
+      },
+      {
+        "path": "lib/core/learning_reader.dart",
+        "lines": 385,
+        "bytes": 13867,
+        "sha256": "5b9e37e4611abef5798a67b723ed062f4e1549063eb5aa505131a807b688e54a"
+      },
+      {
+        "path": "lib/core/links.dart",
+        "lines": 77,
+        "bytes": 2526,
+        "sha256": "74b182cedcd4ee2bbd063fe51960ff0e711618fb397dbe945dd360609f7aa5a7"
+      },
+      {
+        "path": "lib/core/models.dart",
+        "lines": 490,
+        "bytes": 13988,
+        "sha256": "4966ed1db75a2fbe8696695d888edb34ab657bf6cbe1c2587bb6bb0e80c1eb51"
+      },
+      {
+        "path": "lib/core/platform_style.dart",
+        "lines": 257,
+        "bytes": 8109,
+        "sha256": "6f17613ee56ffd3f316b5002c7513eee792c09912d7bd784e9c6fde9cc0aecf4"
+      },
+      {
+        "path": "lib/core/portal_client.dart",
+        "lines": 1266,
+        "bytes": 45621,
+        "sha256": "1227e2fbf572ada299ea09cc1512a460ffa088386200778f37ae485d183c34df"
+      },
+      {
+        "path": "lib/core/portal_document.dart",
+        "lines": 18,
+        "bytes": 826,
+        "sha256": "637a3875cc841b5259bb18d7a41860098ac9d3fc5a3cfa760b321d9bb09763d0"
+      },
+      {
+        "path": "lib/core/semester.dart",
+        "lines": 80,
+        "bytes": 3001,
+        "sha256": "b2278c2031e464e07a2ea25cefb4cbdbea708e6dd9538fde1573cf9af085a837"
+      },
+      {
+        "path": "lib/core/tab_scroller.dart",
+        "lines": 79,
+        "bytes": 2402,
+        "sha256": "fbb5f81842c180a88f087a6410001b00bacce3d413893272fa3f967a3f067e6d"
+      },
+      {
+        "path": "lib/core/theme.dart",
+        "lines": 285,
+        "bytes": 10849,
+        "sha256": "5e703449d31d828961fee0627015da20735028495e5938ebeeaa7b2ad2067c7e"
+      },
+      {
+        "path": "lib/core/web_cookies.dart",
+        "lines": 73,
+        "bytes": 2834,
+        "sha256": "02fbddb744ee65323f4a40ca421987c146d476134428d947f1ff1e80448bd53e"
+      },
+      {
+        "path": "lib/core/web_policy.dart",
+        "lines": 98,
+        "bytes": 3368,
+        "sha256": "b64ff1d2d43d825d2b637322ed5a7ad55978d6f2e2ee2ab5d369474404122aa3"
+      },
+      {
+        "path": "lib/core/web_session.dart",
+        "lines": 44,
+        "bytes": 1434,
+        "sha256": "6cfa972ef59d500ed3c0c2818972016948daa306804c9c857d26cd6a59feec62"
+      },
+      {
+        "path": "lib/core/webvpn.dart",
+        "lines": 147,
+        "bytes": 5659,
+        "sha256": "89e520c92471aaae967be04b2bb2ba8074074b3b6667295dd442dbaf03c0edd3"
+      },
+      {
+        "path": "lib/main.dart",
+        "lines": 11,
+        "bytes": 278,
+        "sha256": "a4d8e22213f15b6bb3ccbbe00080ba704d5771e4f18f1240e9ee8a3f232b9ec4"
+      },
+      {
+        "path": "lib/pages/card_page.dart",
+        "lines": 167,
+        "bytes": 6089,
+        "sha256": "7ba2b6c78e98dc3112228f6a65ca3caf183ad8b3cc4b26db96690d8f2140be62"
+      },
+      {
+        "path": "lib/pages/grades_page.dart",
+        "lines": 347,
+        "bytes": 12060,
+        "sha256": "07deb8a6928e15803cbf3632b24d0c61b0b25d937fa9ad8a7873da1ce203f1a4"
+      },
+      {
+        "path": "lib/pages/home_page.dart",
+        "lines": 1365,
+        "bytes": 48565,
+        "sha256": "64b9b6e99734c8eb44ed797c83f51cb1c2d83d01db4184739e025d07cf79e72f"
+      },
+      {
+        "path": "lib/pages/learning_page.dart",
+        "lines": 303,
+        "bytes": 10852,
+        "sha256": "eb89c993dc351db6708013aa1e5688b096fa3b741efe1c5db17f031198739a64"
+      },
+      {
+        "path": "lib/pages/login_page.dart",
+        "lines": 614,
+        "bytes": 24189,
+        "sha256": "de1aaa3f13c3a2228ed41991f64d32ce61061894499eef518d84f45b61ebeb13"
+      },
+      {
+        "path": "lib/pages/profile_page.dart",
+        "lines": 602,
+        "bytes": 22724,
+        "sha256": "f5b830502ed0131e59b759f9fa714763f37280633dc714041187249fd6af32c3"
+      },
+      {
+        "path": "lib/pages/schedule_page.dart",
+        "lines": 1621,
+        "bytes": 57885,
+        "sha256": "22dce6fb887e239ba91a34e73807e522277773a6e88c2b630b7750eba1d97e55"
+      },
+      {
+        "path": "lib/pages/services_page.dart",
+        "lines": 566,
+        "bytes": 19178,
+        "sha256": "2e8afd7bb0edfcefe6f66679420d28466e0fcc296c9a64d2b441e539ede64b32"
+      },
+      {
+        "path": "lib/pages/shell.dart",
+        "lines": 268,
+        "bytes": 7030,
+        "sha256": "1663dbc02f08e8244bd2da064f07f0875c35a5766421b21bc6df76734968db41"
+      },
+      {
+        "path": "lib/pages/webview_page.dart",
+        "lines": 1589,
+        "bytes": 55662,
+        "sha256": "aaf14a3cae7d6e76fc55f1fe3beb13a0b99e28f136f61add069f21a564e5fcc0"
+      },
+      {
+        "path": "lib/widgets/common.dart",
+        "lines": 373,
+        "bytes": 10637,
+        "sha256": "23b74cad7f668e77a856086e9150e4eab5f6fa703ea4feac20f0fd2b25a82997"
+      },
+      {
+        "path": "lib/widgets/neu_splash.dart",
+        "lines": 266,
+        "bytes": 9763,
+        "sha256": "6aa2d3c891d2c66fc7e813a47ef68a5b73a3693616014ba22aef644f04624db9"
+      },
+      {
+        "path": "test/access_route_test.dart",
+        "lines": 317,
+        "bytes": 10069,
+        "sha256": "62255ef5a31db1f6bea2b6dfdad2b944dcafe4ace553c0657c54c238ee24342f"
+      },
+      {
+        "path": "test/data_layer_test.dart",
+        "lines": 547,
+        "bytes": 17317,
+        "sha256": "fae26a413170fe5cf43de867108b074798d7b0355e1bdfe7a13ebccd12e64f9f"
+      },
+      {
+        "path": "test/off_campus_session_test.dart",
+        "lines": 317,
+        "bytes": 11530,
+        "sha256": "9310df226c3652de6b7c7aec3b826a70b30471e262c8b12d3177ff380b6f47d4"
+      },
+      {
+        "path": "test/performance_regression_test.dart",
+        "lines": 346,
+        "bytes": 11584,
+        "sha256": "e9428abc554d0e1d8b4299c0e68f26b58a595d166ef91d0d482dcbe7d3e41a85"
+      },
+      {
+        "path": "test/platform_ux_test.dart",
+        "lines": 221,
+        "bytes": 8744,
+        "sha256": "ecfd1c7a4f4cb7e5d1851f143b89bc84989b3cbe959cf56fdb748ced95f16d52"
+      },
+      {
+        "path": "test/portal_client_test.dart",
+        "lines": 235,
+        "bytes": 7619,
+        "sha256": "284cbb651692955e602769c8aec04b6fdd36fbb443aafea35417db6f13e63086"
+      },
+      {
+        "path": "test/render_health_test.dart",
+        "lines": 96,
+        "bytes": 3941,
+        "sha256": "1d152bdc105f4882056dd7c35a7fd877bd74a4856832c09d48c405a8c494cc3c"
+      },
+      {
+        "path": "test/shell_test.dart",
+        "lines": 79,
+        "bytes": 3117,
+        "sha256": "3581d2dd88d45bc8f5ef4ccb32d2f2854868c646619f51e0bf27bbb497ec0a8d"
+      },
+      {
+        "path": "test/tab_layout_test.dart",
+        "lines": 315,
+        "bytes": 10582,
+        "sha256": "dea09c9485c02b471cfc1bdca01e6a260cea348f992e73621c17a003374c8978"
+      },
+      {
+        "path": "test/tab_scroll_test.dart",
+        "lines": 187,
+        "bytes": 6042,
+        "sha256": "2d00d86eb4a9ebc6de781450eea573bca89f5bf7f4c4ec15e0ebbf44a59b52af"
+      },
+      {
+        "path": "test/veil_test.dart",
+        "lines": 47,
+        "bytes": 1815,
+        "sha256": "679d787d54fed1b93bb213be5ac7fe743ba5f3d099d44c21fc53eea639622094"
+      },
+      {
+        "path": "test/web_compatibility_test.dart",
+        "lines": 772,
+        "bytes": 26287,
+        "sha256": "bf1e67a0dbb3a784ae088e0beba037b5ad772709e69ab43fc553f86e41eaba00"
+      },
+      {
+        "path": "test/web_session_persistence_test.dart",
+        "lines": 310,
+        "bytes": 13820,
+        "sha256": "4a84f03c5f5b68eb774c59be28ada04e6766eecfb8cfaa4906f36036c9f63d2c"
+      },
+      {
+        "path": "test/webvpn_test.dart",
+        "lines": 42,
+        "bytes": 1820,
+        "sha256": "24f7a33b81944ae741b642e39c73c4b4666fb7b245d706dd0b7fb668edbca047"
+      },
+      {
+        "path": "test/widget_test.dart",
+        "lines": 104,
+        "bytes": 4323,
+        "sha256": "616b3d565e98dbbd9efbfe45c886d1102b50b65f7e63bbda7e55cdf138e64a17"
+      },
+      {
+        "path": "tools/test_learning_bridges.mjs",
+        "lines": 154,
+        "bytes": 9714,
+        "sha256": "9828b33c2708a1dd7432ec43501a68dbfeea964876ab5abe24a12f4ddb24a19f"
+      },
+      {
+        "path": "tools/test_portal_document.mjs",
+        "lines": 23,
+        "bytes": 1462,
+        "sha256": "d9e885ef28e4914b04b2d82ae40579761808aa9508dfa0e0fc0c56cd10987fcc"
+      },
+      {
+        "path": "tools/test_verify_ipa.py",
+        "lines": 76,
+        "bytes": 2911,
+        "sha256": "838ee294dd2546d5729405d84cd15db3840d22588685d0391379d4ac6ba28b3f"
+      },
+      {
+        "path": "tools/verify_ipa.py",
+        "lines": 86,
+        "bytes": 4105,
+        "sha256": "95e479803cd7dbb406cdca94ecdf9458a236c5997cc30ed32abcf51a6d802220"
+      },
+      {
+        "path": "web/index.html",
+        "lines": 52,
+        "bytes": 1649,
+        "sha256": "d7b7b25d4aa0d1463ae046acc748882f51d9f2ba46c1251b330829122eef5f86"
+      },
+      {
+        "path": "windows/flutter/generated_plugin_registrant.cc",
+        "lines": 20,
+        "bytes": 708,
+        "sha256": "dae65a9a5f15f55766fc395a2ef5ae4b8932ab8fc0ca3281813c81dcd7e89a3c"
+      },
+      {
+        "path": "windows/flutter/generated_plugin_registrant.h",
+        "lines": 15,
+        "bytes": 302,
+        "sha256": "dbc11635d7b1ba1887adf40df5b83d634e9c3ab0bee34510c71528bb4d73602a"
+      },
+      {
+        "path": "windows/runner/flutter_window.cpp",
+        "lines": 71,
+        "bytes": 2122,
+        "sha256": "dd185884c0b5301d400b58f12ebb36b1c8b326531597e531b40e44a6eeb0e943"
+      },
+      {
+        "path": "windows/runner/flutter_window.h",
+        "lines": 33,
+        "bytes": 928,
+        "sha256": "38e0fcd3a0b83895852ec295cb70d90179c0dcd40d58f065eb5232a4ecd84898"
+      },
+      {
+        "path": "windows/runner/main.cpp",
+        "lines": 43,
+        "bytes": 1263,
+        "sha256": "91b0379f71d82532b84d0e611571d18ba8cb534d307feb4d44699bbd944a5bbf"
+      },
+      {
+        "path": "windows/runner/resource.h",
+        "lines": 16,
+        "bytes": 432,
+        "sha256": "1fa98588b04561590ba1cf0521ab86a9db4a878312f21c9d5861d965ddd8d1ae"
+      },
+      {
+        "path": "windows/runner/utils.cpp",
+        "lines": 69,
+        "bytes": 2168,
+        "sha256": "6c2c87106b4b29d534c7edcafb3b7f7b9079caa3cdafa7e56671ad2adf5a2543"
+      },
+      {
+        "path": "windows/runner/utils.h",
+        "lines": 19,
+        "bytes": 672,
+        "sha256": "95a7f7dddb832997cefa937a96f89472332277e75734a5de553610760b744b03"
+      },
+      {
+        "path": "windows/runner/win32_window.cpp",
+        "lines": 288,
+        "bytes": 8534,
+        "sha256": "9065f31ccf746cf8b390121f958f9e959033af864aed779597066625ed56bc36"
+      },
+      {
+        "path": "windows/runner/win32_window.h",
+        "lines": 102,
+        "bytes": 3522,
+        "sha256": "7dd03746b19dcf3542829b2f6e8ed40a2714ce5f2cb3b0e23f0118a2fcf62d62"
+      }
+    ]
+  },
+  "current": {
+    "ref": "working-tree",
+    "repository": {
+      "files": 138,
+      "rawLines": 36163,
+      "bytes": 1543671
+    },
+    "flutterLib": {
+      "files": 35,
+      "rawLines": 14415,
+      "bytes": 526367
+    },
+    "tauriClientWithNativeAndTools": {
+      "files": 55,
+      "rawLines": 14635,
+      "bytes": 745200
+    },
+    "files": [
+      {
+        "path": "android/app/build.gradle.kts",
+        "lines": 62,
+        "bytes": 1889,
+        "sha256": "5e0b803a3152c4b90299d44b2c0ceb2e75b4357c70889e413d31fd83070cf962"
+      },
+      {
+        "path": "android/app/src/main/kotlin/cn/edu/neu/neu_portal/MainActivity.kt",
+        "lines": 134,
+        "bytes": 7635,
+        "sha256": "d55f463befbcd50a272fa0cab30085a15f770efcd19c44e6d356baa1a0bf88a8"
+      },
+      {
+        "path": "android/build.gradle.kts",
+        "lines": 24,
+        "bytes": 561,
+        "sha256": "218f400e3fff31c9c986a2535dfb974560e1b4d33cc27b7c1fee96a2b7e44454"
+      },
+      {
+        "path": "android/settings.gradle.kts",
+        "lines": 26,
+        "bytes": 796,
+        "sha256": "092ba880c8d4a07591aafc082f45deedc9afcf60c113a4bb3d13cbe1a1fce9de"
+      },
+      {
+        "path": "assets/bridges/card.js",
+        "lines": 134,
+        "bytes": 7803,
+        "sha256": "14893a08eaa788788b58e468f9066123139fce6aa28091a7b6feca69795066ab"
+      },
+      {
+        "path": "assets/bridges/cg.js",
+        "lines": 103,
+        "bytes": 6796,
+        "sha256": "7bac745e0acf7939eb9e5f9104624fd9ce019fa85516edf7d628ff598ab8aa9b"
+      },
+      {
+        "path": "assets/bridges/chaoxing_page.js",
+        "lines": 30,
+        "bytes": 2273,
+        "sha256": "5963b5264be968bf86915f971d0a0788902dacee2d5ebb9b33f2a03f0202a4ab"
+      },
+      {
+        "path": "assets/bridges/grades.js",
+        "lines": 35,
+        "bytes": 2057,
+        "sha256": "fca228e34e2922681f99865105f3a63bbef1e200fca750a2749939cf6f4f1019"
+      },
+      {
+        "path": "assets/bridges/mooc_course.js",
+        "lines": 50,
+        "bytes": 2985,
+        "sha256": "61b17119a40dd59a1c637ebfb3297e40aec974a39accedc1ce45c5310973b4ad"
+      },
+      {
+        "path": "assets/bridges/mooc_discover.js",
+        "lines": 26,
+        "bytes": 1362,
+        "sha256": "c19e579b491fde5f97b71613dca9b35845d6bf086a5adeeb4bbe9b5a4651ac1a"
+      },
+      {
+        "path": "assets/bridges/mooc_parser.js",
+        "lines": 346,
+        "bytes": 12814,
+        "sha256": "dae219d24a68a6f3c179bbeff3288c9417d3d9108d367ca6354fe3e6668a08cd"
+      },
+      {
+        "path": "ios/Runner/AppDelegate.swift",
+        "lines": 63,
+        "bytes": 3245,
+        "sha256": "dc8725ed7f78b598b37d164ad65e4132b31d97e0dbc16ad976079cf699ef4575"
+      },
+      {
+        "path": "ios/Runner/Runner-Bridging-Header.h",
+        "lines": 1,
+        "bytes": 39,
+        "sha256": "efe657d8b27f7f8595a0d416bffb33fe7d93bd2869d81f7353b556c439d7a1a7"
+      },
+      {
+        "path": "ios/Runner/SceneDelegate.swift",
+        "lines": 6,
+        "bytes": 82,
+        "sha256": "edce811c671ca0a6ccb14753e14e16deb0d89a0adf4f1b685e362d87d8f4c366"
+      },
+      {
+        "path": "ios/RunnerTests/RunnerTests.swift",
+        "lines": 12,
+        "bytes": 297,
+        "sha256": "c0e04141287eb7f9c9f3d31cf5be8cb626a9ea71351206c9121578e8b8f480c3"
+      },
+      {
+        "path": "lib/app.dart",
+        "lines": 126,
+        "bytes": 4236,
+        "sha256": "22df395e53aa9c33f00854bdb7a8112218b67d80c60e4884e4c537ff3a8fc405"
+      },
+      {
+        "path": "lib/core/app_state.dart",
+        "lines": 1390,
+        "bytes": 48776,
+        "sha256": "96d317412a8aa61b15dbe53b0017060daac6be324ca5006cdb54cb095b19afff"
+      },
+      {
+        "path": "lib/core/browser_bridge.dart",
+        "lines": 98,
+        "bytes": 3340,
+        "sha256": "c202a21f4334f454d70bf2049b39a23d573483ccdf322f3ff58f6cf3aa0048a6"
+      },
+      {
+        "path": "lib/core/card.dart",
+        "lines": 40,
+        "bytes": 1204,
+        "sha256": "6a020ebdd574bf44f61926b71ae183cf65315aacc4b134da3ce0bf4440351f55"
+      },
+      {
+        "path": "lib/core/cas_crypto.dart",
+        "lines": 67,
+        "bytes": 2548,
+        "sha256": "4c5b0c3f7c59050eb03753b238d81063134d273bf912711236f3c8402192cba6"
+      },
+      {
+        "path": "lib/core/demo_data.dart",
+        "lines": 198,
+        "bytes": 20433,
+        "sha256": "ceceb86da6a15c327b77529b9b03512c80f5b3fe6e1c47d4ff344d1cf1aa423c"
+      },
+      {
+        "path": "lib/core/grade_report.dart",
+        "lines": 92,
+        "bytes": 2720,
+        "sha256": "5e9ccc4c2bfecb5465b9144a87d35e78ad674d75978021c4ba8fe2f91eb05f12"
+      },
+      {
+        "path": "lib/core/ios_glass.dart",
+        "lines": 449,
+        "bytes": 13840,
+        "sha256": "ac157c7b23f703077b5b7b5b8fcc39713b8bc83bb9b16d2b70e147749f2390ae"
+      },
+      {
+        "path": "lib/core/learning.dart",
+        "lines": 348,
+        "bytes": 11409,
+        "sha256": "ea8c3fdd14081b16139e7a663a44ba8e538075d84a597e4263a5971447693b2d"
+      },
+      {
+        "path": "lib/core/learning_reader.dart",
+        "lines": 385,
+        "bytes": 13867,
+        "sha256": "5b9e37e4611abef5798a67b723ed062f4e1549063eb5aa505131a807b688e54a"
+      },
+      {
+        "path": "lib/core/links.dart",
+        "lines": 77,
+        "bytes": 2600,
+        "sha256": "f5b4c84339bc3f2c2edebbbebacbe468b8c4db6504bbd61173138e22ca8e7def"
+      },
+      {
+        "path": "lib/core/models.dart",
+        "lines": 496,
+        "bytes": 14648,
+        "sha256": "4a5223566cbedd159daadcc2c7cb0ca08d5c3002d84d2f22d72a9afcdaa519e2"
+      },
+      {
+        "path": "lib/core/platform_style.dart",
+        "lines": 257,
+        "bytes": 8109,
+        "sha256": "6f17613ee56ffd3f316b5002c7513eee792c09912d7bd784e9c6fde9cc0aecf4"
+      },
+      {
+        "path": "lib/core/portal_client.dart",
+        "lines": 1336,
+        "bytes": 49628,
+        "sha256": "c3c10bdd39ce9ad1366ba6b639bd918badd3a585207a47df37b46e8576b3735c"
+      },
+      {
+        "path": "lib/core/portal_document.dart",
+        "lines": 18,
+        "bytes": 826,
+        "sha256": "637a3875cc841b5259bb18d7a41860098ac9d3fc5a3cfa760b321d9bb09763d0"
+      },
+      {
+        "path": "lib/core/semester.dart",
+        "lines": 80,
+        "bytes": 3081,
+        "sha256": "90ec6aae95a32d8aa376a605291fa3769045a39a3f279bf0af83c79f0b0481eb"
+      },
+      {
+        "path": "lib/core/tab_scroller.dart",
+        "lines": 79,
+        "bytes": 2481,
+        "sha256": "6e7703dc555ee494b7cb9906817e4252954217d06034712914aaac13c2e7f037"
+      },
+      {
+        "path": "lib/core/theme.dart",
+        "lines": 285,
+        "bytes": 11134,
+        "sha256": "fafbab9684c139ef085366750645972c064fe55f02385cbb715c04437520e444"
+      },
+      {
+        "path": "lib/core/web_cookies.dart",
+        "lines": 73,
+        "bytes": 2907,
+        "sha256": "1e603de52d52890b0e51becc8e5d8a3ab588448c10c11369a1e0bc95cd5cfca8"
+      },
+      {
+        "path": "lib/core/web_policy.dart",
+        "lines": 98,
+        "bytes": 3466,
+        "sha256": "37ea6da873b9fc8e2f94144e364e920a21ab04e21f60e16d1db9f9c139f02636"
+      },
+      {
+        "path": "lib/core/web_session.dart",
+        "lines": 46,
+        "bytes": 1517,
+        "sha256": "a7750f7b63f9f608699283518c407469326e8adc7dcf181052bcc091311112d2"
+      },
+      {
+        "path": "lib/core/webvpn.dart",
+        "lines": 147,
+        "bytes": 5806,
+        "sha256": "bd2b1fd5540d33d773a6ed356110ded334c3b900b7f13a612a5557d8910623c2"
+      },
+      {
+        "path": "lib/main.dart",
+        "lines": 11,
+        "bytes": 278,
+        "sha256": "a4d8e22213f15b6bb3ccbbe00080ba704d5771e4f18f1240e9ee8a3f232b9ec4"
+      },
+      {
+        "path": "lib/pages/card_page.dart",
+        "lines": 167,
+        "bytes": 6256,
+        "sha256": "895423f492abf0e4b5427ee01bfcf23b7aaeb540227e21d85e00b3376bf8b1ee"
+      },
+      {
+        "path": "lib/pages/grades_page.dart",
+        "lines": 348,
+        "bytes": 12515,
+        "sha256": "c00f0176c3cadf129c54c39c16b03fd72819ae33a716e0e1ccd0c3778447ec9c"
+      },
+      {
+        "path": "lib/pages/home_page.dart",
+        "lines": 1372,
+        "bytes": 50144,
+        "sha256": "65c7ca29b5eb6a77298a19f7d3dc58aef60a940422c5c814d6555e4831dd9f02"
+      },
+      {
+        "path": "lib/pages/learning_page.dart",
+        "lines": 303,
+        "bytes": 11155,
+        "sha256": "5dfe162acc0842f58d92f2a07ae30b7d8408b4a209cfb34e319aed460c4716d8"
+      },
+      {
+        "path": "lib/pages/login_page.dart",
+        "lines": 613,
+        "bytes": 24745,
+        "sha256": "b1f9f952eabb94dc4e9a6ae0e025fef41bbf4a27a945d491800378c5200e5333"
+      },
+      {
+        "path": "lib/pages/profile_page.dart",
+        "lines": 602,
+        "bytes": 23326,
+        "sha256": "9d8b21a7d28ae45c2eddf6ee5e8f91c49493c8483e114ff43bcec28208afa01f"
+      },
+      {
+        "path": "lib/pages/schedule_page.dart",
+        "lines": 1629,
+        "bytes": 59824,
+        "sha256": "0a8f853613219eb0509ab1caa3d66bf4208074d79c2d78e2f7645f2e9ff858f7"
+      },
+      {
+        "path": "lib/pages/services_page.dart",
+        "lines": 687,
+        "bytes": 23828,
+        "sha256": "e39339462a28d645bbebf7bc49ac70e2d6f00edf85437eaa7ce5d39ee27614ec"
+      },
+      {
+        "path": "lib/pages/shell.dart",
+        "lines": 268,
+        "bytes": 7298,
+        "sha256": "681afcb2bc2e0cce5afab81165bd94cdb673c7008f7f7e2a5095095cf8227d87"
+      },
+      {
+        "path": "lib/pages/webview_page.dart",
+        "lines": 1591,
+        "bytes": 57383,
+        "sha256": "587837cc0cb1b55fead1467f394dcb0e83d28becfdcf0b0df53b7769c0d9acf5"
+      },
+      {
+        "path": "lib/widgets/common.dart",
+        "lines": 373,
+        "bytes": 11010,
+        "sha256": "e9f93a145445d990925da9b3172e547f9823c2b8964f8f130b24b4558c99ca66"
+      },
+      {
+        "path": "lib/widgets/neu_splash.dart",
+        "lines": 266,
+        "bytes": 10029,
+        "sha256": "fe4aea21498b80da41e8ac22e349a52263a3a290dd70b97b03d62bd82c90626b"
+      },
+      {
+        "path": "prototypes/tauri/assets/bridges/cg.js",
+        "lines": 120,
+        "bytes": 7973,
+        "sha256": "6264724f886dec950d6796510ff9369cc8bc99761eeb70b29d05182b1bfb10bb"
+      },
+      {
+        "path": "prototypes/tauri/assets/bridges/chaoxing_enc.js",
+        "lines": 3,
+        "bytes": 220,
+        "sha256": "057248bf3b1cdde94a04d77698df49f902364a579db4b6e0d59447f9fdb06593"
+      },
+      {
+        "path": "prototypes/tauri/assets/bridges/chaoxing_meta.js",
+        "lines": 47,
+        "bytes": 2768,
+        "sha256": "66fd7d2be544ce36b1a798e4fa1915c919c3ca8cde62434bae17d23c4c13a1ee"
+      },
+      {
+        "path": "prototypes/tauri/index.html",
+        "lines": 13,
+        "bytes": 366,
+        "sha256": "190f195be0e8da3036a8a7aaa215d596117eda70176877faabb672699b697521"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/build.rs",
+        "lines": 21,
+        "bytes": 1070,
+        "sha256": "bec3b76157d1ef35914b1e44665c16601f4650b360314a29eb0b5b689318a7b5"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/build.gradle.kts",
+        "lines": 102,
+        "bytes": 3561,
+        "sha256": "f07fc42e4099c1f65f25d00d6c96daf6cc45c0f01067e6f31440df17d14f3498"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/BrowserPermissionTest.kt",
+        "lines": 177,
+        "bytes": 8928,
+        "sha256": "465a039e40d93143ac338d9f6622320149aaa247d5ba87d8ffcaec967f3b3473"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/BrowserRecoveryTest.kt",
+        "lines": 152,
+        "bytes": 8306,
+        "sha256": "6065abcadde37c0e07e578b4182adde50625ef95ccd51bd313d3456ce1d3aa45"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/androidTest/java/cn/neu/portal/desktop/NetworkPolicyTest.kt",
+        "lines": 29,
+        "bytes": 1529,
+        "sha256": "8c84fb85a597333ad6367f24d3dda4938ac38edea7f0c895f773aad8f373a24c"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/BrowserPermissions.kt",
+        "lines": 106,
+        "bytes": 4541,
+        "sha256": "b0232c95d9d0efd53f95fbaefefba50f30d55e9563f86bcc62ff0d45ffd87596"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/MainActivity.kt",
+        "lines": 27,
+        "bytes": 1077,
+        "sha256": "7913ac7e8e7437ef3c53052817b5277d8d6d02c254a508d593a187bf06828b61"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/app/src/main/java/cn/neu/portal/desktop/SessionCookiesPlugin.kt",
+        "lines": 701,
+        "bytes": 30216,
+        "sha256": "541ab03685dc76ac065d48a2039cbf9e42b6805388a3063ed5dd33a038cc7ca3"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/build.gradle.kts",
+        "lines": 24,
+        "bytes": 642,
+        "sha256": "bb003dc57bb56342ba85c20c1d96ad66b1606840fab34705867eb5f748b2b808"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/build.gradle.kts",
+        "lines": 23,
+        "bytes": 396,
+        "sha256": "a79a29a01bf9887cafdc85e0877c5339958e856ad8e73397dad5c0b03aa1d508"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/settings.gradle.kts",
+        "lines": 8,
+        "bytes": 253,
+        "sha256": "3c5e7ed1847596858565a997c8c3abb22f3cb8b014c6ae3ecedeb0f93c3fd76e"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/src/main/java/cn/neu/portal/desktop/kotlin/BuildTask.kt",
+        "lines": 50,
+        "bytes": 1787,
+        "sha256": "e8a7cc3570ec1b125edcb20b45a678c872f35395ef0b65d138ff48308d37ffda"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/buildSrc/src/main/java/cn/neu/portal/desktop/kotlin/RustPlugin.kt",
+        "lines": 86,
+        "bytes": 3473,
+        "sha256": "033bb149c823d9590329e9126c18f70fa7c50cba141860d3a45ee780cd466da9"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/gen/android/settings.gradle",
+        "lines": 3,
+        "bytes": 55,
+        "sha256": "1e3c40be3954a42dc0053f86227dd28971636ea0f2ca380d9c87a378123c468f"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/ios/Package.swift",
+        "lines": 10,
+        "bytes": 410,
+        "sha256": "008e3e2796847a5a14e6ebc53c3171e0f25029a62fe85683e6b24d585837b483"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/ios/Sources/SessionCookiesPlugin.swift",
+        "lines": 645,
+        "bytes": 29572,
+        "sha256": "d7cca26477fa2f77f8fa3fa310e1a0306215263b67faa4cc5e673001a8be4b8d"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/android_tls.rs",
+        "lines": 12,
+        "bytes": 493,
+        "sha256": "000cb2742c0f077de8c4454148b3d770b36525fb5ce72d3adc67648dc0e0dedd"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/auth.rs",
+        "lines": 335,
+        "bytes": 12629,
+        "sha256": "777b8fe74328e1716ea4bbd6dffce1dabc9a0afd4be2cf42f979bea36220ecc8"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/browser_data.rs",
+        "lines": 230,
+        "bytes": 8284,
+        "sha256": "bbdbdab478230818c26a0c03eb0feb9ad9fe16a3e3bf0b6672dffdec804ccc12"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/browser_data/bridge.rs",
+        "lines": 282,
+        "bytes": 10617,
+        "sha256": "4871b238196eeecc28bc5563a90f9c7fec5f9e7898f2055d8069642d0b703363"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/browser_data/learning.rs",
+        "lines": 653,
+        "bytes": 24910,
+        "sha256": "672742b59f78cd0734107d35b4181c85df0f3fc5d00808ab9397acc4b7064c56"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/browser_data/native.rs",
+        "lines": 191,
+        "bytes": 8923,
+        "sha256": "04b52edcd0da8dbae1ecbcc2537b77fde7afe943d373ec0ab6b71f53fdb49a56"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/lib.rs",
+        "lines": 2229,
+        "bytes": 84685,
+        "sha256": "0c39c56baef89d5788d6fb32bcb338e7b630dbba64d1e8dc276411cf61d9871d"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/mobile_session.rs",
+        "lines": 590,
+        "bytes": 19630,
+        "sha256": "05b2fc9e1b232fb95d31cb40d619bfc5286975e7734d53181a3b3b46729963fc"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/portal.rs",
+        "lines": 1140,
+        "bytes": 41744,
+        "sha256": "3b2fdacc587f5de6e40d623d797f6cb62057833ce79244a1aba44c53fedb019e"
+      },
+      {
+        "path": "prototypes/tauri/src-tauri/src/transport.rs",
+        "lines": 899,
+        "bytes": 33457,
+        "sha256": "f5ba29e2d09a7298c7073e9191cf8a8ae7bc9f71d383517fc04ce0fead43459b"
+      },
+      {
+        "path": "prototypes/tauri/src/demo/data.ts",
+        "lines": 932,
+        "bytes": 26885,
+        "sha256": "096c515baddabb4c8b4e214718331c1894d799874ab6ea75ee389ab940d9a18a"
+      },
+      {
+        "path": "prototypes/tauri/src/demo/index.ts",
+        "lines": 1,
+        "bytes": 28,
+        "sha256": "f0db94eb700bd329325959fb44e9f09380e62d05696200489201532616dff8ad"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/card.ts",
+        "lines": 79,
+        "bytes": 6141,
+        "sha256": "bc80dd079151db899da12701e0425878d9dcc3df71ae76d9a4cbc06b375f6eb4"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/grades.ts",
+        "lines": 74,
+        "bytes": 4856,
+        "sha256": "f71f7e06a462e6b1bdcc617578ef02d56246738000f2549f5d44d858eacf6822"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/index.ts",
+        "lines": 8,
+        "bytes": 236,
+        "sha256": "43db0146874593bdf61e62ec7a53034fd8720d548e55fc02b942812a24574659"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/learning.ts",
+        "lines": 214,
+        "bytes": 15862,
+        "sha256": "d6e98a76fc0f9c485fb4815caa117c36cc602454469c2392e9e6632690db0dd2"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/models.ts",
+        "lines": 111,
+        "bytes": 4815,
+        "sha256": "56096290b17502f55ceef99c5beacaa543d9c00d4905aa1c5d2620a29b584894"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/mooc.ts",
+        "lines": 196,
+        "bytes": 12614,
+        "sha256": "ef1e1421fc42466b72de4c2114f57ca2fcaf53494b723164670c2ccd43c1dea8"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/schedule.ts",
+        "lines": 109,
+        "bytes": 6244,
+        "sha256": "8c569de30698d0af2f11480f73a3aa1860200b79ec03fade3772ce9b0a0b01d1"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/semester.ts",
+        "lines": 57,
+        "bytes": 3419,
+        "sha256": "de204b0add8aed748113c4f9fc6ca7321ebe43b0f580c6e8fed19ac27f9fedc8"
+      },
+      {
+        "path": "prototypes/tauri/src/domain/services.ts",
+        "lines": 142,
+        "bytes": 8052,
+        "sha256": "00c38fe3092edadde64e5eb763c57841b158115209886f049136a5c1d0185bd1"
+      },
+      {
+        "path": "prototypes/tauri/src/main.ts",
+        "lines": 1294,
+        "bytes": 117496,
+        "sha256": "686fd30d7dc2dfa2ccccc4dbb47f8ad6abeab06c8869a24ad5471c711eec8fcb"
+      },
+      {
+        "path": "prototypes/tauri/src/style.css",
+        "lines": 461,
+        "bytes": 40856,
+        "sha256": "4f743357024d63ca52b6ba42d635d4a6d213168ee92d83c6cd30c6360ebd5655"
+      },
+      {
+        "path": "prototypes/tauri/tools/check-startup-image.py",
+        "lines": 87,
+        "bytes": 3719,
+        "sha256": "ba9d687f16e30bfd49373117e406bc590dd2844fbeae4ef75700a23f1de059ee"
+      },
+      {
+        "path": "prototypes/tauri/tools/measure-source.py",
+        "lines": 52,
+        "bytes": 2769,
+        "sha256": "465cee99371329a4ed925378640e1e70464657eeb04ec7abf4063003c82fed6a"
+      },
+      {
+        "path": "prototypes/tauri/tools/perf-ui.cjs",
+        "lines": 134,
+        "bytes": 8370,
+        "sha256": "41d85f88d623b3a6f94ca067a698eaad5d592bf5f061044b14001b04d65045fc"
+      },
+      {
+        "path": "prototypes/tauri/tools/prove-account-cache.py",
+        "lines": 83,
+        "bytes": 3950,
+        "sha256": "9ad706d87dc93807ed12e5f97b45124df268c18de409acabf2200acc6e93a5d5"
+      },
+      {
+        "path": "prototypes/tauri/tools/prove-cookie-merge.py",
+        "lines": 82,
+        "bytes": 4475,
+        "sha256": "5d0f69ad8e59a10f2f0d0e37d4091eb176167cb12ce7862591321e8dab3007ea"
+      },
+      {
+        "path": "prototypes/tauri/tools/run-ios-smoke.sh",
+        "lines": 99,
+        "bytes": 5695,
+        "sha256": "e33b8bff6236a3f1a50ee7ca85dd5d74eb7f7c063d17efb58898105cb6386c90"
+      },
+      {
+        "path": "prototypes/tauri/tools/run-mobile-smoke.sh",
+        "lines": 46,
+        "bytes": 2835,
+        "sha256": "8fd1e74af1e41adc7fe22eebf7b3a230b43c92f05fa2a23f74a932fe4495fb53"
+      },
+      {
+        "path": "prototypes/tauri/tools/smoke-mobile-network.cjs",
+        "lines": 33,
+        "bytes": 2062,
+        "sha256": "0476eccf7af6cc665157fe6007f671550deca91c130a4e5bf0f9b0a03a4174a6"
+      },
+      {
+        "path": "prototypes/tauri/tools/smoke-mobile.cjs",
+        "lines": 334,
+        "bytes": 22415,
+        "sha256": "140126f3c4e3664155b11586aa74678e80689b58eb59d4a25fe85dedd0e00a97"
+      },
+      {
+        "path": "prototypes/tauri/tools/smoke-ui.cjs",
+        "lines": 600,
+        "bytes": 52579,
+        "sha256": "27fbc326b1d10d4d3bcb356e926c4c2a4833141d4b8675765326324f2b797d13"
+      },
+      {
+        "path": "prototypes/tauri/tools/test-domain.mjs",
+        "lines": 488,
+        "bytes": 36078,
+        "sha256": "5523e914615b5622b991f3c216e037fb868358b8fb1b6563329eeada516bb154"
+      },
+      {
+        "path": "prototypes/tauri/vite.config.ts",
+        "lines": 11,
+        "bytes": 234,
+        "sha256": "b900b3e40320aaa425404242525c7b1aed5b8580d0ebb3b9d2ee4d6d5ea1ffb2"
+      },
+      {
+        "path": "test/access_route_test.dart",
+        "lines": 378,
+        "bytes": 12779,
+        "sha256": "f16909b5e8ec48651379e55234078d4052ebc80a6a866dd591b22b6312931590"
+      },
+      {
+        "path": "test/data_layer_test.dart",
+        "lines": 547,
+        "bytes": 17864,
+        "sha256": "5d12c41b068f81798e4619f7d63854b58e590ac6394f084b79f723386fc2bb1f"
+      },
+      {
+        "path": "test/off_campus_session_test.dart",
+        "lines": 316,
+        "bytes": 11813,
+        "sha256": "24c129fcdfca73691b8e397a48988a6555bf498766fb586dfeefb695f2a36f9c"
+      },
+      {
+        "path": "test/performance_benchmark_test.dart",
+        "lines": 171,
+        "bytes": 5485,
+        "sha256": "7205f877f7d9026a8fd45120a536d8bc79c1be33da2b8abbd5905d11f0075e9a"
+      },
+      {
+        "path": "test/performance_regression_test.dart",
+        "lines": 615,
+        "bytes": 21370,
+        "sha256": "7946c77e8482703c7b2408d2f65be27bc8f963833c820b833f3547df8fdb3001"
+      },
+      {
+        "path": "test/platform_ux_test.dart",
+        "lines": 221,
+        "bytes": 8965,
+        "sha256": "70d43be05b412492ad73b29370a5d60541215d27c0261ea437b1b54f5bf1e34d"
+      },
+      {
+        "path": "test/portal_client_test.dart",
+        "lines": 235,
+        "bytes": 7854,
+        "sha256": "ab7aea995f36e27202f79605e31b49d627997639d7f02e18a1497b23fae6d7e9"
+      },
+      {
+        "path": "test/render_health_test.dart",
+        "lines": 96,
+        "bytes": 3941,
+        "sha256": "1d152bdc105f4882056dd7c35a7fd877bd74a4856832c09d48c405a8c494cc3c"
+      },
+      {
+        "path": "test/session_transport_test.dart",
+        "lines": 280,
+        "bytes": 9290,
+        "sha256": "c97bd18411932bf57a956a1c7c5733270ba31ebe186ab79aaa0e20fdd8d36f6c"
+      },
+      {
+        "path": "test/shell_test.dart",
+        "lines": 79,
+        "bytes": 3196,
+        "sha256": "cfc6998a10a884c2ab85cd3aedc945cb5f16fa63ca8999381243761e09d1fe6a"
+      },
+      {
+        "path": "test/tab_data_loading_test.dart",
+        "lines": 76,
+        "bytes": 2415,
+        "sha256": "6dc5cfc4c989efc4f434981ff408576dcc1fdf1bcad56e5a674d42e093fa56b6"
+      },
+      {
+        "path": "test/tab_layout_test.dart",
+        "lines": 315,
+        "bytes": 10897,
+        "sha256": "f6af83794fb3f57334acb5f17236d64eb1d6897329f02bde51b63e2eedafc2a4"
+      },
+      {
+        "path": "test/tab_scroll_test.dart",
+        "lines": 187,
+        "bytes": 6042,
+        "sha256": "2d00d86eb4a9ebc6de781450eea573bca89f5bf7f4c4ec15e0ebbf44a59b52af"
+      },
+      {
+        "path": "test/veil_test.dart",
+        "lines": 47,
+        "bytes": 1862,
+        "sha256": "4375a9ebdc99a3ac6ee446c71e5eaf083f9f995be84c5fe6711f6c285015bb54"
+      },
+      {
+        "path": "test/web_compatibility_test.dart",
+        "lines": 811,
+        "bytes": 28998,
+        "sha256": "b912767749cb8e47f6516ae699d2dad86bdec20cfde241c7b9e7e5215fd68713"
+      },
+      {
+        "path": "test/web_session_persistence_test.dart",
+        "lines": 474,
+        "bytes": 21090,
+        "sha256": "8a0629eee155d5cdeb6b48ce3d1d18ecfb52795a4a21b21286d405da747309a0"
+      },
+      {
+        "path": "test/webvpn_test.dart",
+        "lines": 42,
+        "bytes": 1820,
+        "sha256": "24f7a33b81944ae741b642e39c73c4b4666fb7b245d706dd0b7fb668edbca047"
+      },
+      {
+        "path": "test/widget_test.dart",
+        "lines": 104,
+        "bytes": 4427,
+        "sha256": "49b823832399d8bed304c63780b340ec124d7d98a191802ec624040d5cf847f0"
+      },
+      {
+        "path": "tools/test_learning_bridges.mjs",
+        "lines": 154,
+        "bytes": 9868,
+        "sha256": "c09e4ca8ea1153abfe935f98a72ff83219b0a0deadff92b93f1c028ddb1bd65d"
+      },
+      {
+        "path": "tools/test_portal_document.mjs",
+        "lines": 23,
+        "bytes": 1485,
+        "sha256": "67d7a3bac557000a87a638b2b9597e713edc279281c72f04b0321c0d22cafef9"
+      },
+      {
+        "path": "tools/test_verify_ipa.py",
+        "lines": 76,
+        "bytes": 2911,
+        "sha256": "838ee294dd2546d5729405d84cd15db3840d22588685d0391379d4ac6ba28b3f"
+      },
+      {
+        "path": "tools/verify_ipa.py",
+        "lines": 86,
+        "bytes": 4105,
+        "sha256": "95e479803cd7dbb406cdca94ecdf9458a236c5997cc30ed32abcf51a6d802220"
+      },
+      {
+        "path": "web/index.html",
+        "lines": 52,
+        "bytes": 1701,
+        "sha256": "cae5de13597526569d7e139a3430f25de282fba7e73b7b90aef798bdb7513990"
+      },
+      {
+        "path": "windows/flutter/generated_plugin_registrant.cc",
+        "lines": 20,
+        "bytes": 708,
+        "sha256": "dae65a9a5f15f55766fc395a2ef5ae4b8932ab8fc0ca3281813c81dcd7e89a3c"
+      },
+      {
+        "path": "windows/flutter/generated_plugin_registrant.h",
+        "lines": 15,
+        "bytes": 302,
+        "sha256": "dbc11635d7b1ba1887adf40df5b83d634e9c3ab0bee34510c71528bb4d73602a"
+      },
+      {
+        "path": "windows/runner/flutter_window.cpp",
+        "lines": 71,
+        "bytes": 2193,
+        "sha256": "d615eedc06ae37321e59c2c00c7687d1887dcd97904eb7225fafd8dcb5b83da6"
+      },
+      {
+        "path": "windows/runner/flutter_window.h",
+        "lines": 33,
+        "bytes": 961,
+        "sha256": "0252b804f5da380c7709cbe1daff2b8d18daf6c49d7e6dd43e5af3c99c19f56c"
+      },
+      {
+        "path": "windows/runner/main.cpp",
+        "lines": 43,
+        "bytes": 1306,
+        "sha256": "0e53803a958fafa50384b9f78b2ddfdfb85a5736f2bd888130fd2d2da2f79a3f"
+      },
+      {
+        "path": "windows/runner/resource.h",
+        "lines": 16,
+        "bytes": 448,
+        "sha256": "d0e8bf7835468b4b6b1f8f0747f2e8f25c19841f2df2ac60aaa584ddae3aa7c6"
+      },
+      {
+        "path": "windows/runner/utils.cpp",
+        "lines": 69,
+        "bytes": 2237,
+        "sha256": "a128b67b9f3c2579e2ecef5b0dde2c33f222a097cdfe5da2a3067c73d1485b39"
+      },
+      {
+        "path": "windows/runner/utils.h",
+        "lines": 19,
+        "bytes": 691,
+        "sha256": "832e246b6758253f89016fb0374b30791242e97ad950d27fc678b3d9feacfdc4"
+      },
+      {
+        "path": "windows/runner/win32_window.cpp",
+        "lines": 288,
+        "bytes": 8822,
+        "sha256": "4e4f4dcf8e86ea6e097562cb3476039e693449bd8045367538afee579c017511"
+      },
+      {
+        "path": "windows/runner/win32_window.h",
+        "lines": 102,
+        "bytes": 3624,
+        "sha256": "d154cf89ba85f820631a9b5bedacbe64fc5815e428fe6bc5da579ce649f69841"
+      }
+    ]
+  },
+  "repositoryReductionFraction": -0.7996018910176661,
+  "halfRepositoryAchieved": false
+}

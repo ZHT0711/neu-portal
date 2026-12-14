@@ -89,8 +89,7 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error =
-            '暂时无法连接门户服务。若当前处于 5G/4G 或校外网络，请连接校园 WebVPN 或切换至校园 WiFi。');
+        setState(() => _error = '暂时无法连接认证服务，请检查网络后重试，也可使用网页版认证。');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -402,7 +401,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                          '💡 提示：在校外或使用 5G/4G 蜂窝网络时，CAS 会限制公网直接鉴权；建议连接校园 WebVPN 或切换至校园 WiFi。\n教职工账号不足8位的请前置补0（如00007826）；秦皇岛分校前置加1补齐。',
+                          '校外也可直接登录；内网服务会按需使用 WebVPN。新设备可能需要短信验证，也可选择网页版认证。\n教职工账号不足8位的请前置补0（如00007826）；秦皇岛分校前置加1补齐。',
                           textAlign: TextAlign.center,
                           style: text.bodySmall
                               ?.copyWith(color: scheme.onSurfaceVariant)),

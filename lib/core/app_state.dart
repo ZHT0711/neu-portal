@@ -17,6 +17,7 @@ import 'grade_report.dart';
 import 'card.dart';
 import 'web_cookies.dart';
 import 'web_session.dart';
+import 'webvpn.dart';
 import 'platform_style.dart';
 import 'portal_client.dart';
 import 'semester.dart';
@@ -32,11 +33,14 @@ enum LiquidTabBarMode {
 }
 
 class AppState extends ChangeNotifier {
-  AppState();
+  AppState({PortalClient Function()? clientFactory})
+      : _clientFactory = clientFactory ?? PortalClient.new;
 
   @visibleForTesting
-  AppState.withClient(this._client);
+  AppState.withClient(this._client, {PortalClient Function()? clientFactory})
+      : _clientFactory = clientFactory ?? PortalClient.new;
 
+  final PortalClient Function() _clientFactory;
   PortalClient? _client;
   bool _usesWebSession = false;
   bool get usesWebSession => _usesWebSession;
@@ -45,8 +49,15 @@ class AppState extends ChangeNotifier {
   int _sessionEpoch = 0;
   int _authAttempt = 0;
   Future<void>? _webSessionSave;
+  bool _webSessionDirty = false;
+  Map<String, Object?> _lastNativeCookieValues = {};
+  Future<void>? _sessionValidation;
+  PortalClient? _validationClient;
+  DateTime? _lastSessionValidationAt;
+  bool _autoLoginRetried = false;
   Future<void>? _browserAccess;
   PortalClient? _accessClient;
+  bool _accessIncludesInternal = false;
   String? _savedWebSnapshot;
   bool _disposed = false;
   String? get webUserAgent => _client?.userAgent;
@@ -56,11 +67,18 @@ class AppState extends ChangeNotifier {
   bool liveAvailable = false; // 登录后实时数据是否全部就绪
 
   List<CourseSlot> scheduleTemplate = demoSchedule;
-  List<PortalApp> apps = demoApps;
+  List<PortalApp> _apps = List.unmodifiable(demoApps);
+  List<PortalApp> get apps => _apps;
+  set apps(List<PortalApp> value) => _apps = List.unmodifiable(value);
   List<NewsItem> news = demoNews;
   List<TodoItem> todos = demoTodos;
   List<DataCard> dataCards = demoDataCards;
-  List<ServiceSection> services = demoServices;
+  List<ServiceSection> _services = List.unmodifiable(demoServices);
+  List<ServiceSection> get services => _services;
+  set services(List<ServiceSection> value) => _services = List.unmodifiable([
+    for (final section in value)
+      ServiceSection(section.name, List.unmodifiable(section.entries)),
+  ]);
   List<GradeSemester> semesters = demoSemesters;
 
   final Map<LearningPlatform, LearningReport> learningReports = {};
@@ -297,9 +315,11 @@ class AppState extends ChangeNotifier {
   bool switchingAccess = false;
   bool _accessReady = false;
 
-  String get accessStatus => _accessReady
-      ? '当前线路为${_client?.webvpnOn == true ? ' WebVPN' : '直连'}'
-      : '校内直连，校外自动使用 WebVPN';
+  String get accessStatus => accessMode == AccessMode.auto
+      ? '门户优先直连，内网服务自动选路'
+      : _accessReady
+          ? '当前线路为${_client?.webvpnOn == true ? ' WebVPN' : '直连'}'
+          : '正在准备${accessMode == AccessMode.webvpn ? ' WebVPN' : '直连'}线路';
 
   static const _kMode = 'ui.themeMode';
   static const _kSeed = 'ui.seed';
@@ -315,47 +335,86 @@ class AppState extends ChangeNotifier {
 
   final FlutterSecureStorage _secure = const FlutterSecureStorage();
 
+  Future<List<Map<String, dynamic>>?> _captureNativeCookies(PortalClient c) async {
+    final epoch = _sessionEpoch;
+    final before = {
+      for (final cookie in c.sessionCookies())
+        sessionCookieKey(cookie): cookie['value'],
+    };
+    final native = await readNativeSessionCookies();
+    if (native == null || epoch != _sessionEpoch || c != _client || _disposed) {
+      return null;
+    }
+    final records = c.sessionCookies();
+    final current = {
+      for (final cookie in records) sessionCookieKey(cookie): cookie['value'],
+    };
+    final precise = {
+      for (final cookie in records)
+        if (cookie['metadataKnown'] == true) sessionCookieKey(cookie),
+    };
+    final changed = native.where((cookie) {
+      final key = sessionCookieKey(cookie);
+      if (before[key] != current[key]) return false;
+      if (!_lastNativeCookieValues.containsKey(key) &&
+          precise.contains(key) && current[key] != cookie['value']) {
+        return false;
+      }
+      return !_lastNativeCookieValues.containsKey(key) ||
+          _lastNativeCookieValues[key] != cookie['value'] ||
+          current[key] == cookie['value'];
+    }).toList();
+    _lastNativeCookieValues = {
+      for (final cookie in native) sessionCookieKey(cookie): cookie['value'],
+    };
+    c.restoreSessionCookies(changed);
+    return native;
+  }
+
   /// Serialized with deletion so an in-flight background save cannot undo logout.
   Future<void> persistWebSession() {
     final epoch = _sessionEpoch;
     if (kIsWeb || !_persistedLive || mode != SessionMode.live) {
       return Future.value();
     }
+    _webSessionDirty = true;
     if (_webSessionSave case final pending?) return pending;
     final save = _sessionWrites.then((_) async {
-      if (epoch != _sessionEpoch || !_persistedLive || _disposed) return;
-      final oldError = sessionSaveError;
-      try {
-        final c = _client;
-        if (c == null) return;
-        final native = _usesWebSession ? await readNativeSessionCookies() : null;
-        if (epoch != _sessionEpoch || !_persistedLive || c != _client) return;
-        if (native != null) c.restoreSessionCookies(native);
-        if (!c.hasLoginSession) return;
-        final snapshot = jsonEncode({
-          'version': 1,
-          'web': _usesWebSession,
-          'user': user.toInfoJson(),
-          'userAgent': c.userAgent ?? '',
-          'cookies': c.sessionCookies(),
-        });
-        if (_savedWebSnapshot != snapshot) {
-          await _secure.write(
-            key: _kWebSession,
-            value: snapshot,
-            iOptions: const IOSOptions(
-              accessibility: KeychainAccessibility.first_unlock_this_device,
-            ),
-          );
+      while (_webSessionDirty && epoch == _sessionEpoch &&
+          _persistedLive && !_disposed) {
+        _webSessionDirty = false;
+        final oldError = sessionSaveError;
+        try {
+          final c = _client;
+          if (c == null) return;
+          if (_usesWebSession) await _captureNativeCookies(c);
+          if (epoch != _sessionEpoch || !_persistedLive || c != _client) return;
+          if (!c.hasLoginSession) continue;
+          final snapshot = jsonEncode({
+            'version': 1,
+            'web': _usesWebSession,
+            'user': user.toInfoJson(),
+            'userAgent': c.userAgent ?? '',
+            'cookies': c.sessionCookies(),
+          });
+          if (_savedWebSnapshot != snapshot) {
+            await _secure.write(
+              key: _kWebSession,
+              value: snapshot,
+              iOptions: const IOSOptions(
+                accessibility: KeychainAccessibility.first_unlock_this_device,
+              ),
+            );
+          }
+          if (epoch != _sessionEpoch || _disposed) return;
+          _savedWebSnapshot = snapshot;
+          sessionSaveError = null;
+        } catch (_) {
+          if (epoch != _sessionEpoch || _disposed) return;
+          sessionSaveError = '登录会话保存失败，重启后可能需要重新登录';
         }
-        if (epoch != _sessionEpoch || _disposed) return;
-        _savedWebSnapshot = snapshot;
-        sessionSaveError = null;
-      } catch (_) {
-        if (epoch != _sessionEpoch || _disposed) return;
-        sessionSaveError = '登录会话保存失败，重启后可能需要重新登录';
+        if (oldError != sessionSaveError) notifyListeners();
       }
-      if (oldError != sessionSaveError) notifyListeners();
     }).whenComplete(() {
       if (epoch == _sessionEpoch) _webSessionSave = null;
     });
@@ -365,6 +424,8 @@ class AppState extends ChangeNotifier {
 
   void _resetWebSave() {
     _sessionEpoch++;
+    _webSessionDirty = false;
+    _lastNativeCookieValues = {};
     _webSessionSave = null;
     _savedWebSnapshot = null;
   }
@@ -391,7 +452,9 @@ class AppState extends ChangeNotifier {
       orElse: () => AccessMode.auto,
     );
     _client?.accessMode = accessMode;
-    themeMode = ThemeMode.values[p.getInt(_kMode) ?? 0];
+    final themeIndex = p.getInt(_kMode) ?? 0;
+    themeMode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
+        ? ThemeMode.values[themeIndex] : ThemeMode.system;
     useDynamicColor = p.getBool(_kDyn) ?? false;
     final s = p.getInt(_kSeed);
     if (s != null) seedColor = Color(s);
@@ -448,7 +511,7 @@ class AppState extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_kAccessMode, value.name);
-      final c = _client ??= PortalClient();
+      final c = _client ??= _clientFactory();
       c.accessMode = value;
       await prepareBrowserAccess(force: true);
       if (mode == SessionMode.live) await refresh();
@@ -458,31 +521,52 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  bool _needsInternalAccess(String? url) => url != null &&
+      WebVPN.supports(WebVPN.unwrap(url)) &&
+      Uri.tryParse(WebVPN.unwrap(url))?.host != 'personal.neu.edu.cn';
+
   /// 在新页面与前台恢复时重选线路，并把新网关票据同步到原生浏览器。
-  Future<void> prepareBrowserAccess({bool force = false}) {
+  Future<void> prepareBrowserAccess({bool force = false, String? url}) {
     if (_disposed) return Future.value();
-    final c = _client ??= PortalClient()..accessMode = accessMode;
-    if (_accessClient == c && _browserAccess != null) return _browserAccess!;
+    final c = _client ??= _clientFactory()..accessMode = accessMode;
+    if (_accessClient == c && _browserAccess != null) {
+      final pending = _browserAccess!;
+      if (_needsInternalAccess(url) && !_accessIncludesInternal) {
+        return _prepareInternalAfter(pending, force: force, url: url!);
+      }
+      return pending;
+    }
     if (force) c.invalidateAccessRoute();
     _accessClient = c;
-    return _browserAccess = _prepareBrowserAccess(c).whenComplete(() {
+    _accessIncludesInternal = _needsInternalAccess(url);
+    return _browserAccess = _prepareBrowserAccess(c, url).whenComplete(() {
       if (_accessClient == c) {
         _accessClient = null;
         _browserAccess = null;
+        _accessIncludesInternal = false;
       }
     });
   }
 
-  Future<void> _prepareBrowserAccess(PortalClient c) async {
+  Future<void> _prepareInternalAfter(Future<void> pending,
+      {required bool force, required String url}) async {
+    try { await pending; } catch (_) {}
+    await prepareBrowserAccess(force: force, url: url);
+  }
+
+  Future<void> _prepareBrowserAccess(PortalClient c, String? url) async {
     final status = accessStatus;
-    final native = _usesWebSession ? await readNativeSessionCookies() : null;
+    final native = _usesWebSession ? await _captureNativeCookies(c) : null;
     if (c != _client || _disposed) return;
-    if (native != null) c.restoreSessionCookies(native);
     final previous = {
       for (final cookie in native ?? c.sessionCookies())
         sessionCookieKey(cookie): cookie['value'],
     };
-    await c.prepareAccess();
+    if (_needsInternalAccess(url)) {
+      await c.prepareAccess();
+    } else {
+      await c.preparePortalAccess();
+    }
     if (c != _client || _disposed) return;
     final updated = c.sessionCookies().where((cookie) =>
         cookie['metadataKnown'] == true &&
@@ -504,9 +588,7 @@ class AppState extends ChangeNotifier {
     try {
       await prepareBrowserAccess();
       if (!_ownsAuth(attempt) || c != _client) return;
-      if (wasOnGateway != c.webvpnOn || !liveAvailable) {
-        await _refreshLive(refreshUser: true);
-      }
+      await validateSession(force: wasOnGateway != c.webvpnOn);
       if (_ownsAuth(attempt)) await persistWebSession();
     } catch (_) {
       // 前台恢复失败时仍保留会话，等下一次请求或手动刷新。
@@ -560,6 +642,7 @@ class AppState extends ChangeNotifier {
     mode = SessionMode.live;
     _usesWebSession = web;
     _persistedLive = keepSession;
+    _lastSessionValidationAt = null;
     needsSecondAuth = false;
     secondAuthCaptcha = null;
     lastError = null;
@@ -567,6 +650,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> login(String username, String password, {bool keepSession = false}) async {
+    _autoLoginRetried = false;
     final attempt = ++_authAttempt;
     _resetAccountData();
     _usesWebSession = false;
@@ -577,7 +661,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       _client?.dispose();
-      final c = PortalClient()..accessMode = accessMode;
+      final c = _clientFactory()..accessMode = accessMode;
       _client = c;
       final profile = await c.login(username, password);
       _checkAuth(attempt);
@@ -668,9 +752,10 @@ class AppState extends ChangeNotifier {
   }) async {
     final attempt = ++_authAttempt;
     _resetWebSave();
-    final c = _client ??= PortalClient()..accessMode = accessMode;
+    final c = _client ??= _clientFactory()..accessMode = accessMode;
     c.setUserAgent(userAgent);
     c.absorbWebCookies(cookies);
+    c.adoptGatewayTicket();
     loading = true;
     notifyListeners();
     try {
@@ -706,6 +791,9 @@ class AppState extends ChangeNotifier {
       _checkAuth(attempt);
       await p.setInt(_kSession, 1);
       _checkAuth(attempt);
+      await clearCredentials();
+      _checkAuth(attempt);
+      _autoLoginRetried = false;
       _adoptLogin(u ?? _placeholderProfile(p), web: true);
       await persistWebSession();
       _checkAuth(attempt);
@@ -791,7 +879,7 @@ class AppState extends ChangeNotifier {
       await login(credentials.$1, credentials.$2, keepSession: true);
     } catch (_) {
       if (!_ownsAuth(loginAttempt)) return;
-      lastError = '自动续登失败（需要校园网或 VPN），当前为离线数据';
+      lastError = '自动续登失败，请检查网络或通过网页版重新认证';
       notifyListeners();
     }
   }
@@ -799,7 +887,7 @@ class AppState extends ChangeNotifier {
   /// 优先恢复已保存的会话。当前线路需要认证时仍保留其它线路的会话。
   Future<bool> restoreWebSession() async {
     final attempt = _authAttempt;
-    final c = _client ??= PortalClient()..accessMode = accessMode;
+    final c = _client ??= _clientFactory()..accessMode = accessMode;
     try {
       final p = await SharedPreferences.getInstance();
       final raw = kIsWeb ? null : await _secure.read(key: _kWebSession);
@@ -834,16 +922,8 @@ class AppState extends ChangeNotifier {
         if (raw != null) await _clearWebSession();
         return false;
       }
-      PortalUser? fresh;
-      var authenticationRequired = false;
-      try {
-        fresh = await c.validateSavedSession();
-      } on PortalException catch (e) {
-        authenticationRequired = e.sessionExpired;
-      } catch (_) {
-        // A transient connection failure does not invalidate the browser session.
-      }
-      _checkAuth(attempt);
+      // Restore locally before starting any network operation. A slow portal
+      // must not hold the app in demo mode or delay access to the saved profile.
       if (raw != null) {
         await restoreNativeSessionCookies(c.sessionCookies());
       } else {
@@ -851,21 +931,98 @@ class AppState extends ChangeNotifier {
       }
       _checkAuth(attempt);
       _savedWebSnapshot = raw;
-      _adoptLogin(fresh == null ? profile : profile.merge(fresh), web: web);
-      if (fresh == null) {
-        lastError = authenticationRequired
-            ? '当前线路需要重新认证，已保留上次登录会话'
-            : '暂时无法连接门户，已恢复上次登录会话';
-      } else {
-        unawaited(_refreshLive().then((_) async {
-          if (_ownsAuth(attempt)) await persistWebSession();
-        }));
-      }
-      unawaited(persistWebSession());
+      _adoptLogin(profile, web: web);
       notifyListeners();
+      unawaited(validateSession());
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Concurrent startup/foreground checks share one validation. Only a
+  /// positively expired session may use saved credentials, once per login.
+  Future<void> validateSession({bool force = false}) {
+    final c = _client;
+    if (_disposed || mode != SessionMode.live || c == null) return Future.value();
+    if (_validationClient == c && _sessionValidation != null) {
+      return _sessionValidation!;
+    }
+    if (!force && _lastSessionValidationAt != null &&
+        DateTime.now().difference(_lastSessionValidationAt!) < const Duration(minutes: 1)) {
+      return Future.value();
+    }
+    _lastSessionValidationAt = DateTime.now();
+    final attempt = _authAttempt;
+    _validationClient = c;
+    return _sessionValidation = _validateSession(c, attempt).whenComplete(() {
+      if (_validationClient == c) {
+        _validationClient = null;
+        _sessionValidation = null;
+      }
+    });
+  }
+
+  Future<void> _validateSession(PortalClient c, int attempt) async {
+    bool current() => _ownsAuth(attempt) && c == _client && mode == SessionMode.live;
+    try {
+      final fresh = await c.validateSavedSession();
+      if (!current()) return;
+      if (fresh == null) {
+        lastError = '暂时无法连接门户，已保留上次登录会话';
+        notifyListeners();
+        return;
+      }
+      final merged = user.merge(fresh);
+      if ((user.sid.isNotEmpty && merged.sid.isNotEmpty && user.sid != merged.sid) ||
+          (user.uid.isNotEmpty && merged.uid.isNotEmpty && user.uid != merged.uid)) {
+        _resetAccountData();
+        await clearCredentials();
+        if (!current()) return;
+      }
+      user = merged;
+      lastError = null;
+      notifyListeners();
+      await restoreNativeSessionCookies(c.sessionCookies());
+      if (!current()) return;
+      await persistWebSession();
+      if (current()) await _refreshLive();
+    } catch (error) {
+      if (!current()) return;
+      final expired = error is PortalException && error.sessionExpired;
+      if (expired && !_autoLoginRetried) {
+        final credentials = await storedCredentials();
+        if (!current()) return;
+        if (credentials != null &&
+            (user.sid.isEmpty || credentials.$1 == user.sid)) {
+          _autoLoginRetried = true;
+          final renewed = _clientFactory()..accessMode = accessMode;
+          try {
+            final profile = await renewed.login(credentials.$1, credentials.$2);
+            if (!current()) { renewed.dispose(); return; }
+            if ((user.sid.isNotEmpty && profile.sid != user.sid) ||
+                (user.uid.isNotEmpty && profile.uid.isNotEmpty && profile.uid != user.uid)) {
+              throw PortalException('续登账号不匹配，请重新登录');
+            }
+            _client = renewed;
+            c.dispose();
+            _adoptLogin(user.merge(profile), web: false);
+            await restoreNativeSessionCookies(renewed.sessionCookies());
+            if (!_ownsAuth(attempt) || renewed != _client) return;
+            await persistWebSession();
+            notifyListeners();
+            await _refreshLive();
+            return;
+          } catch (_) {
+            if (renewed != _client) renewed.dispose();
+            if (!current()) return;
+          }
+        }
+      }
+      lastError = expired
+          ? '当前线路需要重新认证，已保留上次登录会话'
+          : '暂时无法连接门户，已保留上次登录会话';
+      notifyListeners();
     }
   }
 
@@ -1129,6 +1286,9 @@ class AppState extends ChangeNotifier {
     return c == null ? const {} : c.cookieSnapshot();
   }
 
+  List<Map<String, dynamic>> browserSessionCookies() =>
+      _client?.sessionCookies() ?? const [];
+
   List<({String name, String value, String domain, String path})> browserCookies() =>
       _client?.browserCookies() ?? const [];
 
@@ -1154,6 +1314,7 @@ class AppState extends ChangeNotifier {
   List<CourseOccurrence> agendaForDate(DateTime date,
       {List<CourseOccurrence>? liveWeek}) {
     final week = Semester.weekNumberOf(date);
+    final iso = Semester.iso(date);
     final out = <CourseOccurrence>[];
 
     // 1) 课程：登录态优先用真实周数据；离线用模板 + 周次/假期过滤
@@ -1178,7 +1339,6 @@ class AppState extends ChangeNotifier {
 
     // 2) 演示考试（离线模式；登录后门户会返回真实考试）
     if (mode == SessionMode.demo && liveWeek == null) {
-      final iso = Semester.iso(date);
       for (final e in demoExams) {
         if (e.dateIso == iso) {
           out.add(CourseOccurrence(date, e.toSlot()));
@@ -1187,14 +1347,12 @@ class AppState extends ChangeNotifier {
     }
 
     // 3) 用户添加的日程（两种模式都生效）
-    final iso = Semester.iso(date);
     for (final e in events) {
       if (e.dateIso == iso) {
         out.add(CourseOccurrence(date, e.toSlot()));
       }
     }
 
-    out.sort((a, b) => a.slot.startMinutes.compareTo(b.slot.startMinutes));
     return out.mergeConsecutive();
   }
 

@@ -88,6 +88,7 @@ void main() {
       addTearDown(state.dispose);
       await state.loadSettings();
       await state.restoreSession();
+      await state.validateSession();
       expect(state.mode, SessionMode.live);
       expect(state.user.department, _profile.department);
       expect(client.hasWebVPNTicket, isTrue);
@@ -103,6 +104,7 @@ void main() {
     addTearDown(state.dispose);
     await state.loadSettings();
     await state.restoreSession();
+    await state.validateSession();
     expect(state.mode, SessionMode.live);
     expect(state.lastError, contains('当前线路需要重新认证'));
     expect(await _secure.read(key: _key), isNotNull);
@@ -157,13 +159,17 @@ void main() {
     final first = state.restoreSession();
     final second = state.restoreSession();
     expect(identical(first, second), isTrue);
+    await first;
     await client.validating.future;
+    expect(state.mode, SessionMode.live);
+    expect(state.user.sid, _profile.sid);
+    expect(restored, hasLength(3));
+    final checking = state.validateSession();
     state.enterDemo();
     client.validation!.complete(_profile);
-    await first;
+    await checking;
     expect(state.mode, SessionMode.demo);
     expect(state.usesWebSession, isFalse);
-    expect(restored, isNull);
   });
 
   test('expired authentication cookies are not revived', () async {
@@ -184,6 +190,7 @@ void main() {
     addTearDown(state.dispose);
     await state.loadSettings();
     await state.restoreSession();
+    await state.validateSession();
     final capturing = Completer<void>();
     final release = Completer<void>();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -257,6 +264,144 @@ void main() {
     });
   }
 
+  test('saved credentials renew a positively expired session once', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      _key: _snapshot(_cookies()), 'cas.user': _profile.sid, 'cas.pwd': 'test-secret',
+    });
+    final renewal = _RenewalClient();
+    final state = AppState.withClient(
+      _Client()..failure = PortalException('expired', sessionExpired: true),
+      clientFactory: () => renewal,
+    );
+    addTearDown(state.dispose);
+    await state.loadSettings();
+    await state.restoreSession();
+    await state.validateSession();
+    expect(renewal.loginCalls, 1);
+    expect(state.mode, SessionMode.live);
+    expect(state.usesWebSession, isFalse);
+    expect(state.user.sid, _profile.sid);
+    expect(jsonDecode((await _secure.read(key: _key))!)['web'], isFalse);
+    await state.validateSession(force: true);
+    expect(renewal.loginCalls, 1);
+  });
+
+  test('failed renewal preserves the snapshot and never loops', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      _key: _snapshot(_cookies()), 'cas.user': _profile.sid, 'cas.pwd': 'test-secret',
+    });
+    final renewal = _RenewalClient()..loginError = SecondAuthRequired('SMS needed');
+    final state = AppState.withClient(
+      _Client()..failure = PortalException('expired', sessionExpired: true),
+      clientFactory: () => renewal,
+    );
+    addTearDown(state.dispose);
+    await state.loadSettings();
+    await state.restoreSession();
+    await state.validateSession();
+    await state.validateSession(force: true);
+    expect(renewal.loginCalls, 1);
+    expect(state.mode, SessionMode.live);
+    expect(state.lastError, contains('需要重新认证'));
+    expect(await _secure.read(key: _key), isNotNull);
+  });
+
+  test('a WAF refusal never sends saved credentials', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      _key: _snapshot(_cookies()), 'cas.user': _profile.sid, 'cas.pwd': 'test-secret',
+    });
+    final state = AppState.withClient(_Client()..failure = PortalException('WAF 403'),
+      clientFactory: () => throw StateError('must not send credentials'));
+    addTearDown(state.dispose);
+    await state.loadSettings();
+    await state.restoreSession();
+    await state.validateSession();
+    expect(state.mode, SessionMode.live);
+    expect(state.lastError, contains('暂时无法连接'));
+  });
+
+  test('logout cancels a password renewal already in flight', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      _key: _snapshot(_cookies()), 'cas.user': _profile.sid, 'cas.pwd': 'test-secret',
+    });
+    final renewal = _RenewalClient()..gate = Completer<void>();
+    final state = AppState.withClient(
+      _Client()..failure = PortalException('expired', sessionExpired: true),
+      clientFactory: () => renewal,
+    );
+    addTearDown(state.dispose);
+    await state.loadSettings();
+    await state.restoreSession();
+    final checking = state.validateSession();
+    await renewal.loggingIn.future;
+    await state.logout();
+    renewal.gate!.complete();
+    await checking;
+    expect(state.mode, SessionMode.demo);
+    expect(await _secure.read(key: _key), isNull);
+    expect(await state.storedCredentials(), isNull);
+  });
+
+  test('the first native capture cannot overwrite a newer HTTP ticket', () async {
+    final client = _Client();
+    client.cookies.absorbRaw(Uri.parse('https://webvpn.neu.edu.cn/'),
+        'wengine_vpn_ticket=new-http; Path=/; Secure; HttpOnly');
+    final state = AppState.withClient(client);
+    addTearDown(state.dispose);
+    expect(await state.completeWebLogin([], userInfoJson: jsonEncode(_profile.toInfoJson())), isTrue);
+    final saved = jsonDecode((await _secure.read(key: _key))!) as Map;
+    expect((saved['cookies'] as List).first['value'], 'new-http');
+    expect(client.cookies.headerFor(Uri.parse('https://webvpn.neu.edu.cn/')),
+        contains('wengine_vpn_ticket=new-http'));
+  });
+
+  test('a cookie renewal during capture survives all coalesced saves', () async {
+    FlutterSecureStorage.setMockInitialValues({_key: _snapshot(_cookies())});
+    final client = _Client();
+    final state = AppState.withClient(client);
+    addTearDown(state.dispose);
+    await state.loadSettings();
+    await state.restoreSession();
+    await state.validateSession();
+    final started = Completer<void>(), release = Completer<void>();
+    var reads = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'read') {
+        reads++;
+        if (reads == 1) { started.complete(); await release.future; }
+        return _cookies();
+      }
+      return null;
+    });
+    final first = state.persistWebSession();
+    await started.future;
+    client.cookies.absorbRaw(Uri.parse('https://webvpn.neu.edu.cn/'),
+        'wengine_vpn_ticket=renewed; Path=/; Secure; HttpOnly');
+    state.user = PortalUser.fromInfoJson({..._profile.toInfoJson(), 'name': '更新姓名'});
+    final second = state.persistWebSession();
+    expect(identical(first, second), isTrue);
+    release.complete();
+    await first;
+    expect(reads, 2);
+    final saved = jsonDecode((await _secure.read(key: _key))!) as Map;
+    expect((saved['cookies'] as List).first['value'], 'renewed');
+    expect(saved['user']['name'], '更新姓名');
+    await state.persistWebSession();
+    expect(client.cookies.headerFor(Uri.parse('https://webvpn.neu.edu.cn/')),
+        contains('wengine_vpn_ticket=renewed'));
+  });
+
+  test('web login replaces saved credentials belonging to the previous account', () async {
+    FlutterSecureStorage.setMockInitialValues({'cas.user': 'old-account', 'cas.pwd': 'old-secret'});
+    final state = AppState.withClient(_Client());
+    addTearDown(state.dispose);
+    expect(await state.completeWebLogin([
+      (name: 'wengine_vpn_ticket', value: 'ticket==', domain: 'webvpn.neu.edu.cn', path: '/'),
+    ], userInfoJson: jsonEncode(_profile.toInfoJson())), isTrue);
+    expect(await state.storedCredentials(), isNull);
+  });
+
   test('real CAS redirect is positively identified', () async {
     final client = PortalClient(httpClient: MockClient((request) async =>
       request.url.host == 'pass.neu.edu.cn'
@@ -267,6 +412,25 @@ void main() {
     await expectLater(client.validateSavedSession(), throwsA(isA<PortalException>()
         .having((e) => e.sessionExpired, 'expired', true)));
   });
+}
+
+class _RenewalClient extends _Client {
+  int loginCalls = 0;
+  Object? loginError;
+  Completer<void>? gate;
+  final loggingIn = Completer<void>();
+
+  @override
+  Future<PortalUser> login(String username, String password) async {
+    loginCalls++;
+    expect(username, _profile.sid);
+    expect(password, 'test-secret');
+    if (!loggingIn.isCompleted) loggingIn.complete();
+    if (gate != null) await gate!.future;
+    if (loginError != null) throw loginError!;
+    restoreSessionCookies(_cookies());
+    return _profile;
+  }
 }
 
 class _Client extends PortalClient {

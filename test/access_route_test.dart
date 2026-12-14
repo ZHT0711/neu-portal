@@ -128,6 +128,49 @@ void main() {
     expect(client.webvpnOn, isFalse);
   });
 
+  test('an internal preparation cannot reuse portal-only preparation', () async {
+    final client = _DelayedRouteClient();
+    final state = AppState.withClient(client);
+    addTearDown(state.dispose);
+    final portal = state.prepareBrowserAccess();
+    await client.portalStarted.future;
+    final internal = state.prepareBrowserAccess(url: 'https://jwxt.neu.edu.cn/jwapp');
+    final another = state.prepareBrowserAccess(url: 'http://ecard.neu.edu.cn/');
+    expect(client.internalCalls, 0);
+    client.portalRelease.complete();
+    await Future.wait([portal, internal, another]);
+    expect(client.internalCalls, 1);
+    expect(state.browserURL('https://jwxt.neu.edu.cn/jwapp'),
+        WebVPN.wrap('https://jwxt.neu.edu.cn/jwapp'));
+  });
+
+  test('a fresh campus probe clears the saved portal gateway route', () async {
+    var campus = false;
+    final requests = <Uri>[];
+    final client = PortalClient(httpClient: MockClient((request) async {
+      requests.add(request.url);
+      if (request.url.host == 'jwxt.neu.edu.cn' || request.url.host == 'ecard.neu.edu.cn') {
+        return http.Response(campus ? 'jwapp' : '', campus ? 200 : 403);
+      }
+      if (request.url.host == 'personal.neu.edu.cn' && !campus) {
+        return http.Response('blocked', 403, request: request);
+      }
+      return http.Response('{"e":0,"d":{"list":[]}}', 200, request: request);
+    }));
+    addTearDown(client.dispose);
+    client.cookies.absorbRaw(Uri.parse(WebVPN.base), 'wengine_vpn_ticket=saved; Path=/; Secure');
+    await client.fetchApps();
+    expect(client.portalUsesWebVPN, isTrue);
+    expect(requests.last.host, 'webvpn.neu.edu.cn');
+    campus = true;
+    client.invalidateAccessRoute();
+    await client.prepareAccess();
+    await client.fetchApps();
+    expect(client.portalUsesWebVPN, isFalse);
+    expect(requests.last.host, 'personal.neu.edu.cn');
+    expect(client.hasWebVPNTicket, isTrue);
+  });
+
   test('network changes reselect both ways and keep gateway cookies', () async {
     var campus = false;
     final client = PortalClient(
@@ -313,5 +356,23 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+  }
+}
+
+class _DelayedRouteClient extends PortalClient {
+  int internalCalls = 0;
+  final portalStarted = Completer<void>();
+  final portalRelease = Completer<void>();
+
+  @override
+  Future<void> preparePortalAccess() async {
+    if (!portalStarted.isCompleted) portalStarted.complete();
+    await portalRelease.future;
+  }
+
+  @override
+  Future<void> prepareAccess() async {
+    internalCalls++;
+    webvpnOn = true;
   }
 }

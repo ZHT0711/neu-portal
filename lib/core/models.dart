@@ -224,8 +224,14 @@ extension CourseOccurrenceListExtension on List<CourseOccurrence> {
   /// 避免在课表中被切碎成两个独立卡片。
   List<CourseOccurrence> mergeConsecutive() {
     if (length <= 1) return this;
-    final sorted = List<CourseOccurrence>.from(this)
-      ..sort((a, b) => a.slot.startMinutes.compareTo(b.slot.startMinutes));
+    var sorted = this;
+    for (var i = 1; i < length; i++) {
+      if (this[i - 1].slot.startMinutes > this[i].slot.startMinutes) {
+        sorted = List<CourseOccurrence>.from(this)
+          ..sort((a, b) => a.slot.startMinutes.compareTo(b.slot.startMinutes));
+        break;
+      }
+    }
 
     final merged = <CourseOccurrence>[];
     for (final curr in sorted) {
