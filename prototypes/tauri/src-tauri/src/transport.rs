@@ -81,7 +81,7 @@ pub fn wrap(raw: &Url) -> Result<Url, String> {
     wrapped.set_fragment(raw.fragment());
     Ok(wrapped)
 }
-fn browser_target(raw: &Url) -> Result<Url, String> {
+pub(crate) fn browser_target(raw: &Url) -> Result<Url, String> {
     if !is_vpn(raw) {
         return authorized(raw)
             .then(|| raw.clone())

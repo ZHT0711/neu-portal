@@ -1,11 +1,12 @@
+mod account_data;
 #[cfg(target_os = "android")]
 mod android_tls;
-mod account_data;
 mod auth;
 mod browser_data;
 #[cfg_attr(not(mobile), allow(dead_code))]
 mod mobile_session;
 mod portal;
+mod session_recovery;
 mod transport;
 
 #[cfg(mobile)]
@@ -139,6 +140,30 @@ pub(crate) static SESSION_WRITE: Mutex<()> = Mutex::new(());
 static NEXT_SERVICE_WINDOW: AtomicU64 = AtomicU64::new(1);
 pub(crate) static SESSION_REVISION: AtomicU64 = AtomicU64::new(0);
 static SESSION_OPERATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static SESSION_CHANGES: std::sync::LazyLock<tokio::sync::watch::Sender<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(()).0);
+static LAST_RENEWAL: Mutex<Option<u64>> = Mutex::new(None);
+
+// Advancing the generation and committing a snapshot must be mutually
+// exclusive. Cancel a queued or in-flight recovery before waiting for its lock.
+fn begin_session_change() -> Result<u64, String> {
+    let _guard = SESSION_WRITE.lock().map_err(|_| "会话保存锁不可用")?;
+    let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    SESSION_CHANGES.send_replace(());
+    Ok(revision)
+}
+
+fn reserve_renewal(revision: u64) -> Result<(), String> {
+    let mut last = LAST_RENEWAL.lock().map_err(|_| "会话续登锁不可用")?;
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("会话验活已取消".into());
+    }
+    if *last == Some(revision) {
+        return Err("本次会话已尝试续登，请在学校官方认证页完成登录。".into());
+    }
+    *last = Some(revision);
+    Ok(())
+}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Profile {
@@ -229,6 +254,8 @@ pub(crate) struct StoredState {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LocalStateView {
     has_session: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery: Option<Recovery>,
     profile: Option<Profile>,
     pub(crate) sync_error: Option<String>,
     data: serde_json::Value,
@@ -236,13 +263,42 @@ pub(crate) struct LocalStateView {
     vpn_on: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Recovery {
+    Pending,
+    Manual,
+}
+
 impl From<&StoredState> for LocalStateView {
     fn from(state: &StoredState) -> Self {
+        let has_session = state.second_auth.is_none() && state.cookies.iter().any(is_auth_cookie);
+        let recovery = if has_session {
+            None
+        } else if auth::can_renew(state) {
+            Some(Recovery::Pending)
+        } else if state.profile.is_some()
+            || state.credentials.is_some()
+            || state.second_auth.is_some()
+        {
+            Some(Recovery::Manual)
+        } else {
+            None
+        };
         Self {
-            has_session: state.cookies.iter().any(is_auth_cookie),
-            profile: state.profile.clone(),
+            has_session,
+            recovery,
+            profile: if has_session {
+                state.profile.clone()
+            } else {
+                None
+            },
             sync_error: None,
-            data: state.data.clone(),
+            data: if has_session {
+                state.data.clone()
+            } else {
+                durable_non_account_data(&state.data)
+            },
             access_mode: if state.access_mode.is_empty() {
                 "auto".into()
             } else {
@@ -569,9 +625,7 @@ pub(crate) fn read_state(app: &AppHandle) -> Result<StoredState, String> {
     if state.access_mode.is_empty() {
         state.access_mode = "auto".into();
     }
-    if !state.cookies.iter().any(is_auth_cookie) {
-        state.profile = None;
-    }
+    // Keep the native account binding. LocalStateView redacts expired sessions.
     Ok(state)
 }
 
@@ -1065,6 +1119,7 @@ fn load_local_state(window: WebviewWindow<Wry>, app: AppHandle) -> Result<LocalS
 #[tauri::command]
 async fn open_cas_login(window: WebviewWindow<Wry>, app: AppHandle) -> Result<(), String> {
     trusted_local_main(&window)?;
+    let revision = begin_session_change()?;
     if let Some(existing) = app.get_webview_window("cas-login") {
         existing
             .show()
@@ -1075,7 +1130,6 @@ async fn open_cas_login(window: WebviewWindow<Wry>, app: AppHandle) -> Result<()
         return Ok(());
     }
     let state = read_state(&app).unwrap_or_default();
-    let revision = SESSION_REVISION.load(Ordering::SeqCst);
     let blank = Url::parse("about:blank").map_err(|error| error.to_string())?;
     let login = WebviewWindowBuilder::new(&app, "cas-login", WebviewUrl::External(blank))
         .title("东北大学统一身份认证")
@@ -1133,6 +1187,7 @@ fn state_after_capture(previous: StoredState, cookies: Vec<StoredCookie>) -> Sto
     }
     StoredState {
         cookies,
+        second_auth: None,
         profile: if unchanged {
             previous.profile.clone()
         } else {
@@ -1177,12 +1232,12 @@ async fn capture_login_state(
     app: AppHandle,
 ) -> Result<LocalStateView, String> {
     trusted_local_main(&window)?;
+    let revision = begin_session_change()?;
     browser_data::cancel_all();
     let _serial = SESSION_OPERATIONS.lock().await;
     let login = app
         .get_webview_window("cas-login")
         .ok_or_else(|| "请先打开 CAS 认证窗口并完成登录".to_string())?;
-    let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
     // Native WebView2 callbacks run on the UI thread; only wait on a blocking worker.
     let cookies =
         tauri::async_runtime::spawn_blocking(move || read_cookies_from_login_window(login.clone()))
@@ -1313,7 +1368,7 @@ async fn clear_local_session(
     app: AppHandle,
 ) -> Result<LocalStateView, String> {
     trusted_local_main(&window)?;
-    SESSION_REVISION.fetch_add(1, Ordering::SeqCst);
+    begin_session_change()?;
     browser_data::cancel_all();
     let _serial = SESSION_OPERATIONS.lock().await;
     let durable = {
@@ -1358,7 +1413,7 @@ async fn authenticate_password(
     remember: bool,
 ) -> Result<Value, String> {
     trusted_local_main(&window)?;
-    let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    let revision = begin_session_change()?;
     browser_data::cancel_all();
     let _serial = SESSION_OPERATIONS.lock().await;
     let mut state = read_state(&app)?;
@@ -1423,28 +1478,34 @@ async fn refresh_portal_session(
     app: AppHandle,
 ) -> Result<LocalStateView, String> {
     trusted_local_main(&window)?;
-    let _serial = SESSION_OPERATIONS.lock().await;
+    let mut changes = SESSION_CHANGES.subscribe();
     let revision = SESSION_REVISION.load(Ordering::SeqCst);
-    let mut state = read_state(&app)?;
-    if offline_smoke_enabled() {
-        return Ok(LocalStateView::from(&state));
-    }
-    let previous_profile = state.profile.clone();
-    let result = auth::refresh(&mut state).await;
-    if !retain_verified_account_data(&mut state, previous_profile.as_ref()) && result.is_ok() {
-        // A renewed session for a different identity must not auto-login later
-        // using the previous account's saved password.
-        state.credentials = None;
-    }
+    let _serial = SESSION_OPERATIONS.lock().await;
     if revision != SESSION_REVISION.load(Ordering::SeqCst) {
         return Err("会话验活已取消".into());
     }
-    let write_result = write_current_state(&app, &state, revision);
-    write_result?;
-    let profile = result?;
-    state.profile = Some(profile);
+    let original = read_state(&app)?;
+    if offline_smoke_enabled() {
+        return Ok(LocalStateView::from(&original));
+    }
+    let mut state = original.clone();
+    let error = tokio::select! {
+        biased;
+        _ = changes.changed() => return Err("会话验活已取消".into()),
+        result = auth::refresh(&mut state, revision) => result?,
+    };
+    if error.is_some() {
+        // Discard every cookie/profile change made by the failed exchange.
+        // Keep the original encrypted cache, but revoke the rejected login.
+        state = original;
+        state.cookies.clear();
+        state.credentials = None;
+        state.second_auth = None;
+    }
     write_current_state(&app, &state, revision)?;
-    Ok(LocalStateView::from(&state))
+    let mut view = LocalStateView::from(&state);
+    view.sync_error = error.map(str::to_owned);
+    Ok(view)
 }
 
 #[tauri::command]
@@ -1981,6 +2042,53 @@ mod tests {
         assert!(view.contains("hasSession"));
         assert!(!view.contains("CASTGC"));
         assert!(!view.contains("never-return-this"));
+    }
+
+    #[test]
+    fn recovery_does_not_publish_a_cached_identity_or_secrets() {
+        let mut state = StoredState {
+            profile: Some(Profile {
+                uid: "fixture-private".into(),
+                xgh: "0042".into(),
+                ..Default::default()
+            }),
+            credentials: Some(auth::Credentials {
+                username: "0042".into(),
+                password: "fixture-secret".into(),
+            }),
+            data: json!({"gradeCache":["fixture-private"],"preferences":{"theme":"dark"},
+                         "portalCache":{"profile":{"uid":"fixture-private"},"apps":["public"]}}),
+            ..Default::default()
+        };
+        let pending = LocalStateView::from(&state);
+        assert!(!pending.has_session);
+        assert_eq!(pending.recovery, Some(Recovery::Pending));
+        assert!(pending.profile.is_none());
+        assert_eq!(pending.data["preferences"]["theme"], "dark");
+        assert_eq!(pending.data["portalCache"]["apps"], json!(["public"]));
+        let output = serde_json::to_string(&pending).unwrap();
+        for secret in [
+            "0042",
+            "fixture-private",
+            "fixture-secret",
+            "credentials",
+            "password",
+        ] {
+            assert!(!output.contains(secret));
+        }
+        state.second_auth = Some("pending".into());
+        assert_eq!(
+            LocalStateView::from(&state).recovery,
+            Some(Recovery::Manual)
+        );
+        state.second_auth = None;
+        state.profile = None;
+        assert_eq!(
+            LocalStateView::from(&state).recovery,
+            Some(Recovery::Manual)
+        );
+        state.credentials = None;
+        assert_eq!(LocalStateView::from(&state).recovery, None);
     }
 
     #[test]

@@ -1,10 +1,11 @@
+use crate::session_recovery::{bound, classify, Reply};
+use crate::transport::Document;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rand::rngs::OsRng;
 use regex::Regex;
 use rsa::{pkcs1v15::Pkcs1v15Encrypt, BigUint, RsaPublicKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use url::Url;
 
 const CAS: &str = "https://pass.neu.edu.cn/tpass/login?service=https%3A%2F%2Fpersonal.neu.edu.cn%2Fportal%2Fmanage%2Fcommon%2Fcas_login%2F1%3Fredirect%3Dhttps%253A%252F%252Fpersonal.neu.edu.cn%252Fportal";
 const MODULUS: &str = "009e3036f032ca5d9cf16ca9a8f7fd569152dfd66afec2d2d72d7b7ab02e168810adb1bcc5e5ec26ec0459780752de266daa560f9fa21c5283b0e361fc9c02bfb5f15c21be9d6752b46ad9f4537f6858218fcd8b8ab4b25e32e3598835d5b805eda23adc90e8cb5bd0778149da3462ee231d1f61eeba974a3d5a35367062cd6507e2231b36874d33d4403d21d4a7571895416483fa5b0fdc96578764d3dbcee56b8638eb4dd240d2932bf42f5df72671cc1311dd485ba1f01b10fa42b9089c18878ac296c66bde37b50349a41167f27dec6d180b7da90f7f164f9de2cd778ad29fe453f5f7ed53f9e79ba6d7055616f3c8b9cf48ee030fd7e86ae5af97e9cfbeb5";
@@ -80,6 +81,17 @@ fn error_message(html: &str) -> Option<String> {
         .map(|c| decode(&tags.replace_all(&c[1], "")).trim().to_string())
         .filter(|s| !s.is_empty() && !s.contains("null"))
 }
+// Decode only trusted gateway routes using the existing WebVPN allowlist.
+fn reply(doc: &Document) -> Reply {
+    let Ok(url) = url::Url::parse(&doc.url) else {
+        return Reply::Unknown;
+    };
+    let Ok(target) = crate::transport::browser_target(&url) else {
+        return Reply::Unknown;
+    };
+    classify(doc.status, target.as_str(), &doc.text)
+}
+
 fn user_from_html(html: &str) -> Option<crate::Profile> {
     crate::profile_from_html(html)
 }
@@ -89,6 +101,9 @@ async fn finish_profile(state: &mut crate::StoredState) -> Result<crate::Profile
         "https://personal.neu.edu.cn/portal/index",
     ] {
         let doc = crate::transport::request_raw(state, "GET", url, None, None, None, false).await?;
+        if reply(&doc) != Reply::Portal {
+            return Err("门户暂未返回可核验的个人资料".into());
+        }
         if let Some(profile) =
             user_from_html(&doc.text).filter(|p| !p.name.is_empty() || !p.xgh.is_empty())
         {
@@ -96,6 +111,39 @@ async fn finish_profile(state: &mut crate::StoredState) -> Result<crate::Profile
         }
     }
     Err("登录已完成，但无法读取个人资料".into())
+}
+
+async fn submit_password(
+    state: &mut crate::StoredState,
+    username: &str,
+    password: &str,
+    page: &Document,
+    renewal: Option<u64>,
+) -> Result<Document, String> {
+    let lt = html_value(&page.text, "lt").ok_or("统一认证页未返回lt")?;
+    let execution = html_value(&page.text, "execution").ok_or("统一认证页未返回execution")?;
+    let cipher = cas_encrypt(&format!("{username}{password}"))?;
+    let form = form_encode(&[
+        ("rsa", cipher),
+        ("ul", username.encode_utf16().count().to_string()),
+        ("pl", password.encode_utf16().count().to_string()),
+        ("lt", lt),
+        ("execution", execution),
+        ("_eventId", "submit".into()),
+    ]);
+    if let Some(revision) = renewal {
+        crate::reserve_renewal(revision)?;
+    }
+    crate::transport::request_raw(
+        state,
+        "POST",
+        CAS,
+        Some(&form),
+        Some("application/x-www-form-urlencoded; charset=UTF-8"),
+        Some(CAS),
+        true,
+    )
+    .await
 }
 
 pub async fn password(
@@ -116,27 +164,7 @@ pub async fn password(
     state.second_auth = None;
     state.credentials = None;
     let page = crate::transport::request_raw(state, "GET", CAS, None, None, None, true).await?;
-    let lt = html_value(&page.text, "lt").ok_or("统一认证页未返回lt")?;
-    let execution = html_value(&page.text, "execution").ok_or("统一认证页未返回execution")?;
-    let cipher = cas_encrypt(&format!("{username}{password}"))?;
-    let form = form_encode(&[
-        ("rsa", cipher),
-        ("ul", username.encode_utf16().count().to_string()),
-        ("pl", password.encode_utf16().count().to_string()),
-        ("lt", lt),
-        ("execution", execution),
-        ("_eventId", "submit".into()),
-    ]);
-    let doc = crate::transport::request_raw(
-        state,
-        "POST",
-        CAS,
-        Some(&form),
-        Some("application/x-www-form-urlencoded; charset=UTF-8"),
-        Some(CAS),
-        true,
-    )
-    .await?;
+    let doc = submit_password(state, &username, password, &page, None).await?;
     if doc.url.contains("pass.neu.edu.cn") || doc.url.contains("/tpass/login") {
         if doc.text.contains("second_auth_form") || doc.text.contains("当前设备需进行身份验证")
         {
@@ -158,7 +186,7 @@ pub async fn password(
         None => finish_profile(state).await?,
     };
     state.profile = Some(profile.clone());
-    if remember {
+    if remember && profile.xgh == username {
         state.credentials = Some(Credentials {
             username,
             password: password.into(),
@@ -249,64 +277,143 @@ pub async fn submit_sms(
         None => finish_profile(state).await?,
     };
     state.profile = Some(profile.clone());
-    if !remember {
+    if !remember || !can_renew(state) {
         state.credentials = None;
     }
     Ok(json!({"profile":profile,"hasSession":state.cookies.iter().any(crate::is_auth_cookie)}))
 }
 
-pub async fn refresh(state: &mut crate::StoredState) -> Result<crate::Profile, String> {
-    if !state.cookies.iter().any(crate::is_auth_cookie) {
-        return Err("当前没有可验证的校园会话".into());
+/// Never infer ownership from the editable data document or an email address.
+/// The native profile is set on confirmed login, not on password submission.
+pub(crate) fn can_renew(state: &crate::StoredState) -> bool {
+    state
+        .profile
+        .as_ref()
+        .zip(state.credentials.as_ref())
+        .is_some_and(|(p, c)| {
+            bound(
+                &p.xgh,
+                &c.username,
+                !c.password.is_empty(),
+                state.second_auth.is_some(),
+            )
+        })
+}
+
+const MANUAL: &str = "校园会话已过期，请在学校官方认证页重新登录。";
+const CHALLENGE: &str = "学校要求验证码或二次认证，请在学校官方认证页完成验证。";
+
+/// Work entirely on a scratch snapshot. Errors (including timeouts) are never
+/// persisted. A definitive rejection instead revokes automatic resubmission;
+/// retain the encrypted account cache for a future verified same-account login.
+pub async fn refresh(
+    state: &mut crate::StoredState,
+    revision: u64,
+) -> Result<Option<&'static str>, String> {
+    if state.second_auth.is_some() {
+        return Err(CHALLENGE.into());
     }
-    let doc = crate::transport::request_raw(
+    let has_ticket = state.cookies.iter().any(crate::is_auth_cookie);
+    if !has_ticket && !can_renew(state) {
+        return Err(MANUAL.into());
+    }
+    let previous = state.profile.clone();
+    let probe = crate::transport::request_raw(
         state,
         "GET",
-        "https://personal.neu.edu.cn/portal",
+        crate::PORTAL_HOME_URL,
         None,
         None,
         None,
         false,
     )
     .await?;
-    let url = Url::parse(&doc.url).ok();
-    let login_url = url.as_ref().is_some_and(|u| {
-        u.host_str() == Some("pass.neu.edu.cn") || u.path().contains("/tpass/login")
-    });
-    let login_form = doc.text.contains("name=\"lt\"")
-        && doc.text.contains("execution")
-        && (doc.text.contains("password") || doc.text.contains("用户名"));
-    if login_url || doc.status == 401 || login_form {
-        let credentials = state
-            .credentials
-            .clone()
-            .ok_or("校园会话已过期，请重新认证")?;
-        let result = password(state, &credentials.username, &credentials.password, true).await?;
-        if result["requiresSecondAuth"] == true {
-            return Err("续登需要短信二次认证，请在登录页完成验证".into());
+    let mut renewed = false;
+    let doc = match reply(&probe) {
+        Reply::Portal => probe,
+        Reply::Unknown => return Err("门户暂时无法验活，已保留本机会话。".into()),
+        Reply::Interactive => return Ok(Some(CHALLENGE)),
+        Reply::Login => {
+            if !can_renew(state) {
+                return Ok(Some(MANUAL));
+            }
+            let credentials = state.credentials.take().ok_or(MANUAL)?;
+            state.cookies.clear();
+            let page =
+                crate::transport::request_raw(state, "GET", CAS, None, None, None, true).await?;
+            match reply(&page) {
+                Reply::Interactive => return Ok(Some(CHALLENGE)),
+                Reply::Login if page.status == 200 => (),
+                _ => return Err("统一认证暂时不可用，已保留本机会话。".into()),
+            }
+            let result = submit_password(
+                state,
+                &credentials.username,
+                &credentials.password,
+                &page,
+                Some(revision),
+            )
+            .await?;
+            match reply(&result) {
+                Reply::Interactive => return Ok(Some(CHALLENGE)),
+                Reply::Login => return Ok(Some(MANUAL)),
+                Reply::Unknown => return Err("统一认证响应异常，已保留本机会话。".into()),
+                Reply::Portal => (),
+            }
+            state.credentials = Some(credentials);
+            renewed = true;
+            result
         }
-        if !state.cookies.iter().any(crate::is_auth_cookie) {
-            return Err("续登后没有获得有效校园会话".into());
-        }
-        return state
-            .profile
-            .clone()
-            .ok_or_else(|| "续登后未能读取个人资料".into());
-    }
-    if !(200..300).contains(&doc.status) {
-        return Err(format!("门户验活返回 HTTP {}", doc.status));
-    }
+    };
     let profile = match user_from_html(&doc.text) {
         Some(p) => p,
         None => finish_profile(state).await?,
     };
-    state.profile = Some(profile.clone());
-    Ok(profile)
+    if !state.cookies.iter().any(crate::is_auth_cookie)
+        || (profile.uid.is_empty() && profile.xgh.is_empty())
+    {
+        return Err("未取得可核验的校园会话，请在学校官方认证页完成登录。".into());
+    }
+    if let Some(old) = &previous {
+        if !crate::same_profile_account(old, &profile)
+            || ((!has_ticket || renewed || !profile.xgh.is_empty())
+                && !old.xgh.is_empty()
+                && profile.xgh != old.xgh)
+        {
+            return Ok(Some(
+                "返回的校园身份与本机保存的账户不一致，请在学校官方认证页重新登录。",
+            ));
+        }
+    }
+    state.profile = Some(profile);
+    if !crate::retain_verified_account_data(state, previous.as_ref()) || !can_renew(state) {
+        state.credentials = None;
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_wrapped_campus_auth_targets_confirm_expiry() {
+        for (target, expected) in [
+            ("https://personal.neu.edu.cn/portal", Reply::Login),
+            (CAS, Reply::Login),
+            ("https://jwxt.neu.edu.cn/unrelated", Reply::Unknown),
+        ] {
+            let url = crate::transport::wrap(&url::Url::parse(target).unwrap())
+                .unwrap()
+                .to_string();
+            let doc = Document {
+                status: 401,
+                url,
+                text: String::new(),
+                bytes: vec![],
+            };
+            assert_eq!(reply(&doc), expected);
+        }
+    }
     #[test]
     fn rsa_form_and_cas_fields() {
         assert!(cas_encrypt("20260042test-secret").unwrap().len() > 300);

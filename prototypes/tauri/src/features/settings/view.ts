@@ -26,7 +26,7 @@ export function createSettingsView({ desktop, mobileDevice, profile, state }: Po
       if (state.authChallenge || state.sms) { const second = el('div', 'second-auth'); second.append(el('p', '', state.sms?.maskedPhone ? `验证码已发送至 ${state.sms.maskedPhone}` : '学校要求额外身份验证。')); const smsInput = el('input'); smsInput.name = 'smsCode'; smsInput.inputMode = 'numeric'; smsInput.autocomplete = 'one-time-code'; smsInput.placeholder = '短信验证码'; smsInput.setAttribute('aria-label', '短信验证码'); second.append(smsInput, button(state.sms ? '提交短信验证码' : '获取短信验证码', state.sms ? 'submit-sms' : 'request-sms', 'button quiet')); form.append(second); }
       const submit = el('button', 'button primary', state.pending ? '正在提交…' : '安全提交认证'); submit.type = 'submit'; submit.disabled = state.pending; form.append(submit); disclosure.append(form); panel.append(disclosure);
     } else panel.append(el('p', 'inline-error', '密码认证仅可由受信任的桌面客户端调用。此浏览器预览不会收集凭据。'));
-    if (state.local?.hasSession) panel.append(button('清除此设备会话', 'clear-session', 'button danger-outline'));
+    if (state.local?.hasSession || state.local?.recovery) panel.append(button('清除此设备会话', 'clear-session', 'button danger-outline'));
     return panel;
   }
   function preferenceRow(title: string, description: string, control: HTMLElement): HTMLElement {

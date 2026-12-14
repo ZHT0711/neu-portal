@@ -36,16 +36,21 @@ export function startSession(
     const startupRequest = nextSession();
     void call('load_local_state').then(async incoming => {
       if (!isCurrentSessionRequest(startupRequest)) return;
-      hydrateLocal(incoming); state.loadingLocal = false; render(); void refreshSystemAccent();
-      if (incoming.hasSession) {
+      // A cached profile is not evidence of an authenticated connection. The
+      // native side alone decides whether a ticketless snapshot can be renewed.
+      hydrateLocal(incoming.hasSession ? { ...incoming, recovery: 'pending' } : incoming);
+      state.loadingLocal = false; render(); void refreshSystemAccent();
+      if (incoming.hasSession || incoming.recovery === 'pending') {
         try {
           const refreshed = await call('refresh_portal_session');
           if (!isCurrentSessionRequest(startupRequest)) return;
-          hydrateLocal(refreshed); render();
-          await refreshSessionPage(startupRequest);
+          hydrateLocal(refreshed);
+          if (refreshed.syncError) { state.notice = refreshed.syncError; state.tone = 'error'; }
+          render();
+          if (refreshed.hasSession && !refreshed.syncError) await refreshSessionPage(startupRequest);
         } catch (error) {
           if (!isCurrentSessionRequest(startupRequest)) return;
-          state.notice = `本机资料已显示，后台会话刷新未完成：${errText(error)}`; state.tone = 'error'; render();
+          state.notice = `后台会话刷新未完成：${errText(error)}`; state.tone = 'error'; render();
         }
       }
     }).catch(error => {
