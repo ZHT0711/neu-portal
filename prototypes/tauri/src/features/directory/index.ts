@@ -1,5 +1,6 @@
 import { services, type Service } from '../../shared/catalog.ts';
-import { el, button, heading, sectionTitle, emptyState } from '../../ui/elements.ts';
+import { campusIcon } from '../../ui/campus-icon.ts';
+import { el, button, sectionTitle, emptyState } from '../../ui/elements.ts';
 import { createDirectoryModel, type DirectoryState } from './model.ts';
 import { serviceButton } from './cards.ts';
 import { createVirtualGrid } from './virtual-grid.ts';
@@ -17,7 +18,7 @@ export function createServiceDirectory(state: DirectoryState, dashboardFieldIsSt
   function renderHotSearches(): HTMLElement | null {
     const rows = hotSearches();
     if (!rows.length) return null;
-    const box = el('div', 'hot-searches'); box.hidden = !!state.query.trim(); box.append(el('span', 'eyebrow', 'HOT SEARCHES'));
+    const box = el('div', 'hot-searches'); box.hidden = !!state.query.trim(); box.append(el('span', 'eyebrow', '热搜'));
     if (dashboardFieldIsStale('hotSearches')) box.append(el('p', 'safe-note', '热搜为上次成功读取的结果。'));
     for (const term of rows) { const item = button(term, `hot-search:${term}`, 'chip'); item.setAttribute('aria-label', `搜索${term}`); box.append(item); }
     return box;
@@ -32,7 +33,23 @@ export function createServiceDirectory(state: DirectoryState, dashboardFieldIsSt
       return grid;
     }
     const matching = new Set(matches);
-    for (const service of all) { const item = serviceButton(service); item.hidden = !matching.has(service); grid.append(item); }
+    const grouped = className === 'directory-grid';
+    const groups = new Map<string, HTMLElement>();
+    if (grouped) grid.classList.add('grouped-directory');
+    for (const service of all) {
+      const item = serviceButton(service);
+      item.hidden = !matching.has(service);
+      if (!grouped) { grid.append(item); continue; }
+      const category = service.category || '其他服务';
+      let group = groups.get(category);
+      if (!group) {
+        const section = el('section', 'app-category');
+        section.append(el('h3', '', category));
+        group = el('div', 'category-apps');
+        section.append(group); groups.set(category, group); grid.append(section);
+      }
+      group.append(item);
+    }
     if (!matches.length) grid.append(serviceEmptyState());
     return grid;
   }
@@ -60,6 +77,7 @@ export function createServiceDirectory(state: DirectoryState, dashboardFieldIsSt
     const grid = document.querySelector<HTMLElement>(state.page === 'home' ? '.catalog-results' : '.directory-grid');
     if (!grid) return;
     const query = state.query.trim().toLocaleLowerCase('zh-CN');
+    if (state.page === 'home') grid.parentElement?.toggleAttribute('data-filtering', !!query);
     let visible = 0;
     if (viewport.owns(grid)) {
       const matches = filteredServices();
@@ -84,19 +102,36 @@ export function createServiceDirectory(state: DirectoryState, dashboardFieldIsSt
   }
 
   function searchBox(): HTMLElement {
-    const label = el('label', 'search-box'); label.append(el('span', 'search-symbol', '⌕'));
-    const input = el('input'); input.type = 'search'; input.value = state.query; input.placeholder = '搜索校园服务、课程与事务'; input.setAttribute('aria-label', '搜索校园服务'); input.setAttribute('role', 'searchbox'); input.dataset.search = 'true';
+    const label = el('label', state.page === 'services' ? 'search-box directory-search' : 'search-box');
+    const symbol = el('span', 'search-symbol'); symbol.append(campusIcon('search')); label.append(symbol);
+    const input = el('input'); input.type = 'search'; input.value = state.query; input.placeholder = '搜索校园服务或分类'; input.setAttribute('aria-label', '搜索校园服务'); input.setAttribute('role', 'searchbox'); input.dataset.search = 'true';
     label.append(input, el('kbd', '', 'Ctrl K')); return label;
   }
 
   function featuredServices(): HTMLElement {
-    const section = el('section', 'home-services'); section.append(sectionTitle('常用服务', 'QUICK ACCESS', { label: '全部服务 →', page: 'services' }));
-    const names = ['教务系统（新）', '办事大厅', '缴费服务大厅', '邮件系统', '一卡通系统', '图书馆系统']; const grid = el('div', 'service-grid featured-grid');
-    for (const name of names) { const service = services.find(item => item.name === name); if (service) grid.append(serviceButton(service, true)); }
-    section.append(grid); return section;
+    const section = el('section', 'home-services home-launcher');
+    section.setAttribute('aria-label', '常用应用');
+    const grid = el('div', 'service-grid featured-grid');
+    const names = [
+      '财务系统', '办事大厅', '一号通智能填报', '缴费服务大厅',
+      '智慧教室', '邮件系统', '场馆中心', 'VPN服务',
+      '教务系统（新）', '一卡通系统', '图书馆系统',
+    ];
+    for (const name of names) {
+      const service = services.find(s => s.name === name);
+      if (service) grid.append(serviceButton(service, true));
+    }
+    const more = button('', 'go:services', 'service-card compact launcher-more');
+    const mark = el('span', 'service-icon');
+    mark.dataset.tone = 'red'; mark.append(campusIcon('grid'));
+    const label = el('span', 'service-details');
+    label.append(el('strong', '', '查看更多')); more.append(mark, label); grid.append(more);
+    section.append(grid);
+    return section;
   }
   function renderCatalogSection(): HTMLElement {
     const section = el('section', 'catalog-section');
+    section.toggleAttribute('data-filtering', !!state.query.trim());
     section.append(sectionTitle('服务目录', 'CAMPUS DIRECTORY'));
     const hot = renderHotSearches(); if (hot) section.append(hot);
     section.append(renderCategoryChips());
@@ -106,19 +141,42 @@ export function createServiceDirectory(state: DirectoryState, dashboardFieldIsSt
   }
 
   function renderServiceShortcuts(): HTMLElement {
-    const box = el('section', 'service-shortcuts'); box.setAttribute('aria-label', '常用工具快捷入口');
-    const learning = button('', 'go:learning', 'card service-shortcut'); learning.append(el('span', 'service-shortcut-icon', '知'), el('strong', '', '学习任务'), el('small', '', 'CG · 慕课与 SPOC · 学习通任务点'), el('span', 'service-arrow', '→'));
-    const card = button('', 'go:card', 'card service-shortcut'); card.append(el('span', 'service-shortcut-icon', '账'), el('strong', '', '校园卡'), el('small', '', '主钱包余额 · 月流水查询'), el('span', 'service-arrow', '→'));
-    box.append(learning, card); return box;
+    const box = el('section', 'service-shortcuts');
+    box.setAttribute('aria-label', '常用工具快捷入口');
+    for (const [label, route, drawing, tone] of [
+      ['学习任务', 'learning', 'book', 'blue'], ['校园卡', 'card', 'card', 'red'],
+    ] as const) {
+      const item = button('', 'go:' + route, 'service-shortcut');
+      const icon = el('span', 'service-shortcut-icon');
+      icon.dataset.tone = tone; icon.append(campusIcon(drawing));
+      item.append(icon, el('strong', '', label)); box.append(item);
+    }
+    for (const name of ['办事大厅', '图书馆系统']) {
+      const app = services.find(s => s.name === name);
+      if (app) box.append(serviceButton(app, true));
+    }
+    return box;
   }
   function renderServices(): HTMLElement {
-    const page = el('div', 'page'); page.append(heading('CAMPUS DIRECTORY', '校园服务', '从官方校园服务目录中检索并打开。目录信息不代表该服务当前在线。'));
-    page.append(renderServiceShortcuts());
-    const controls = el('div', 'directory-controls'); const query = el('label', 'directory-search'); query.append(el('span', '', '⌕')); const input = el('input'); input.type = 'search'; input.dataset.search = 'true'; input.value = state.query; input.placeholder = '搜索服务名称或分类'; input.setAttribute('aria-label', '筛选校园服务目录'); query.append(input); controls.append(query); page.append(controls);
+    const page = el('div', 'page services-page');
+    page.append(el('h1', 'mobile-heading', '校园服务'));
+    const common = el('section', 'common-apps');
+    common.append(el('h2', '', '常用应用'), renderServiceShortcuts()); page.append(common);
+
+    const rows = filteredServices();
+    const grid = createServiceResults('directory-grid', rows);
+    const total = el('header', 'all-apps-heading');
+    total.append(el('h2', '', '全部应用'), el('span', 'result-meta', resultSummary(rows.length)));
+    if (!grid.dataset.virtualized) {
+      const show = el('label', 'details-toggle');
+      const check = el('input'); check.type = 'checkbox';
+      show.append(check, el('span', '', '显示详情')); total.append(show);
+    }
+    page.append(total, renderCategoryChips());
+    if (dashboardFieldIsStale('apps')) page.append(el('p', 'safe-note', '校园目录为上次成功读取的结果。'));
     const hot = renderHotSearches(); if (hot) page.append(hot);
-    page.append(renderCategoryChips());
-    const rows = filteredServices(); const count = el('p', 'result-meta', resultSummary(rows.length)); page.append(count);
-    page.append(createServiceResults('directory-grid', rows)); return page;
+    page.append(grid);
+    return page;
   }
 
   return {

@@ -1,6 +1,7 @@
 import { el, button, sectionTitle, emptyState, loadingState } from '../../ui/elements.ts';
+import { campusIcon } from '../../ui/campus-icon.ts';
 import { demoDataCards, demoNews, demoTodos, anchorWeekStart } from '../../demo/index.ts';
-import { addDays, hm, isoDate, userDisplayName, userDetails, type CourseOccurrence, type PortalUser, type NewsItem, type TodoItem, type DataCard } from '../../domain/index.ts';
+import { addDays, hm, isoDate, weekDates, weekNumberOf, userDisplayName, userDetails, type CourseOccurrence, type PortalUser, type NewsItem, type TodoItem, type DataCard } from '../../domain/index.ts';
 import type { AppState } from '../../state/model.ts';
 import { fmtDate } from '../../shared/format.ts';
 
@@ -63,9 +64,29 @@ export function createHomeView(
   }
   function timelineCard(): HTMLElement {
     const date = state.mode === 'demo' ? addDays(anchorWeekStart, 1) : isoDate(new Date());
-    const card = el('section', 'card timeline-panel'); const head = el('div', 'card-heading'); head.append(el('div', '', ''));
-    const title = el('div'); title.append(el('span', 'eyebrow', 'YOUR DAY'), el('h2', '', '今日行程'));
-    const agenda = timelineFor(date); head.replaceChildren(title, withSource(state.mode === 'demo' ? 'fixture' : '门户课表')); card.append(head);
+    const card = el('section', 'card timeline-panel');
+    const head = el('div', 'card-heading'), title = el('h2', '', '我的日程');
+    title.prepend(campusIcon('calendar'));
+    head.append(title, button('更多 ›', 'go:schedule', 'text-link'));
+
+    const sheet = el('div', 'campus-week');
+    sheet.append(el('strong', '', fmtDate(date, { year: 'numeric', month: 'long' })));
+    const strip = el('div', 'campus-week-dates'), week = el('div');
+    week.append(el('small', '', '教学周'), el('span', '', '第' + weekNumberOf(date) + '周'));
+    strip.append(week);
+    for (const [index, day] of weekDates(date).entries()) {
+      const col = el('div');
+      const time = el('time', '', String(Number(day.slice(-2))));
+      time.dateTime = day;
+      if (day === date) time.setAttribute('aria-current', 'date');
+      col.append(el('small', '', '周' + '日一二三四五六'[index]), time);
+      strip.append(col);
+    }
+    sheet.append(strip);
+    const agenda = timelineFor(date), meta = el('div', 'agenda-source');
+    // A list that has not been fetched must not be labelled as an empty day.
+    meta.append(el('strong', '', agenda.length ? `当日共 ${agenda.length} 项安排` : '当日日程'), withSource(state.mode === 'demo' ? 'fixture' : '门户课表'));
+    card.append(head, sheet, meta);
     if (state.mode === 'live' && state.todayWeek.status === 'error' && state.todayWeek.data) card.append(el('p', 'safe-note', '当前显示的是上次成功读取的课表。'));
     if (state.mode === 'live' && !liveReady() && !agenda.length) { card.append(emptyState('登录后查看个人课表', '此处不会用示例课程代替你的课表。', 'go:settings')); return card; }
     if (state.mode === 'live' && state.todayWeek.status === 'loading' && !agenda.length) { card.append(loadingState('正在读取本周课表…')); return card; }
@@ -73,7 +94,9 @@ export function createHomeView(
     const list = el('ol', 'timeline-list'); list.setAttribute('aria-label', `${fmtDate(date)}的课程安排`);
     for (const row of agenda.slice(0, 5)) {
       const item = el('li', `timeline-item ${row.slot.kind}`); const time = el('time', 'timeline-time', hm(row.slot.startMinutes)); time.dateTime = `${row.date}T${hm(row.slot.startMinutes)}:00`;
-      const details = el('div', 'timeline-copy'); details.append(el('strong', '', row.slot.name), el('span', '', [hm(row.slot.startMinutes) + '—' + hm(row.slot.endMinutes), row.slot.room].filter(Boolean).join(' · ')));
+      const details = el('div', 'timeline-copy');
+      details.append(el('strong', '', row.slot.name), el('span', '', row.slot.room || ''));
+      time.append(el('small', '', hm(row.slot.endMinutes)));
       item.append(time, el('span', 'timeline-marker'), details); list.append(item);
     }
     card.append(list); if (agenda.length > 5) card.append(el('p', 'muted small', `还有 ${agenda.length - 5} 项安排`)); return card;
@@ -88,13 +111,29 @@ export function createHomeView(
     for (const item of news.slice(0, 4)) { const row = el('li'); row.append(el('time', '', item.date), el('span', '', item.title)); list.append(row); }
     if (!news.length) panel.append(emptyState('暂时没有新闻', '门户尚未返回快讯数据。')); else panel.append(list); return panel;
   }
-  function hero(): HTMLElement {
-    const box = el('section', 'welcome-hero'); const content = el('div', 'hero-copy'); content.append(el('span', 'hero-kicker', 'NORTHEASTERN UNIVERSITY · EST. 1923'), el('h1', '', state.mode === 'demo' ? '校园日常，\n从容展开。' : '一站抵达，\n东大日常。'), el('p', '', state.mode === 'demo' ? '下方带有离线示例标记的数据仅供界面预览，不代表你的账号或学校实时信息。' : '课程、办事与校园生活，在一个安静可靠的工作台里衔接。你的数据只在明确连接后读取。'));
-    content.append(button('浏览校园服务', 'go:services', 'hero-cta')); const art = el('div', 'hero-art'); art.append(el('span', 'art-ring'), el('span', 'art-monogram', 'NEU'), el('span', 'art-year', '知行合一 · 1923')); box.append(content, art); return box;
+  function shortcuts(): HTMLElement {
+    const box = el('section', 'campus-mast');
+    const label = el('div', 'mast-label');
+    label.append(el('h1', 'mobile-heading', '东大一号通'), el('span', '', '第三方校园客户端'));
+    const row = el('div', 'campus-actions');
+    for (const [name, action, icon] of [
+      ['日程', 'go:schedule', 'calendar'], ['资讯', '#campus-news', 'news'],
+      ['学习任务', 'go:learning', 'book'], ['校园卡', 'go:card', 'card'],
+    ] as const) {
+      const link = action.startsWith('#') ? el('a', 'campus-action') : button('', action, 'campus-action');
+      if (link instanceof HTMLAnchorElement) link.href = action;
+      link.append(campusIcon(icon), el('span', '', name)); row.append(link);
+    }
+    box.append(label, row);
+    return box;
   }
   function renderHome(): HTMLElement {
-    const page = el('div', 'page home-page'); page.append(hero()); const overview = el('div', 'overview-grid'); overview.append(renderProfileCard(), timelineCard()); page.append(overview, renderDataCards());
-    const lower = el('div', 'lower-grid'); lower.append(featuredServices(), newsPanel()); page.append(lower, renderCatalogSection());
+    const page = el('div', 'page home-page');
+    page.append(shortcuts(), featuredServices());
+    const overview = el('div', 'overview-grid');
+    overview.append(timelineCard(), renderProfileCard()); page.append(overview, renderDataCards());
+    const news = newsPanel(); news.id = 'campus-news';
+    page.append(news, renderCatalogSection());
     const todos = state.mode === 'demo' ? demoTodos : (state.dashboard.data?.todos as TodoItem[] | undefined) ?? [];
     const todoCard = el('section', 'card todo-panel'); todoCard.append(sectionTitle('待办事项', 'NEXT STEPS', { label: '查看学习 →', page: 'learning' }));
     if (dashboardFieldIsStale('todos')) todoCard.append(el('p', 'safe-note', '待办事项为上次成功读取的结果。'));

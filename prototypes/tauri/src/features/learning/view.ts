@@ -1,6 +1,6 @@
+import { campusIcon } from '../../ui/campus-icon.ts';
 import type { LearningSource } from '../../platform/native.ts';
-import { el, button, heading, sectionTitle, emptyState, loadingState, serviceGlyph } from '../../ui/elements.ts';
-import { demoApps } from '../../demo/index.ts';
+import { el, button, sectionTitle, emptyState, loadingState } from '../../ui/elements.ts';
 import { learningCourseKey, learningCourseSummary, cgAssignmentProgress, cgProblemStatus, cgStatusLabel } from '../../domain/index.ts';
 import type { LearningReport, LearningPlatform } from '../../domain/learning.ts';
 import { type AppState, resource } from '../../state/model.ts';
@@ -12,12 +12,15 @@ interface Ports {
 
 export function createLearningView({ liveReady, state }: Ports) {
   function renderLearning(): HTMLElement {
-    const page = el('div', 'page'); page.append(heading('LEARNING DESK', '学习任务', '课程平台需要各自的官方登录。仅在你主动选择同步后，读取对应页面的固定信息。'));
-    const guard = el('div', 'privacy-callout'); guard.append(el('span', '', '↗'), el('p', '', '本机只请求预设的课程清单、作业标题、进度与截止时间，不执行页面脚本，也不上传原始 Cookie。')); page.append(guard);
-    const providers: { id: LearningPlatform; label: string; category: string; subtitle: string; source: LearningSource }[] = [
-      { id: 'cg', label: 'CG 实验平台', category: '教学学习', subtitle: '实验作业与提交状态', source: 'cg' },
-      { id: 'mooc', label: '中国大学 MOOC', category: '教学学习', subtitle: '课程与作业截止时间', source: 'mooc' },
-      { id: 'chaoxing', label: '学习通', category: '教学学习', subtitle: '课程任务点与截止时间', source: 'chaoxing' },
+    const page = el('div', 'page learning-page');
+    page.append(el('h1', 'mobile-heading', '学习任务'));
+    const guard = el('details', 'learning-privacy');
+    guard.append(el('summary', '', '各平台需单独登录，点同步后才读取任务'),
+      el('p', '', '本机只读取课程清单、作业标题、进度和截止时间，不执行页面脚本，也不上传原始 Cookie。'));
+    const providers: { id: LearningPlatform; label: string; icon: 'code' | 'book' | 'course'; subtitle: string; source: LearningSource }[] = [
+      { id: 'cg', label: 'CG 实验平台', icon: 'code', subtitle: '实验作业与提交状态', source: 'cg' },
+      { id: 'mooc', label: '中国大学 MOOC', icon: 'book', subtitle: '课程与作业截止时间', source: 'mooc' },
+      { id: 'chaoxing', label: '学习通', icon: 'course', subtitle: '课程任务点与截止时间', source: 'chaoxing' },
     ];
     const tabs = el('div', 'category-chips learning-platform-tabs');
     for (const provider of providers) {
@@ -28,20 +31,25 @@ export function createLearningView({ liveReady, state }: Ports) {
     const active = providers.find(provider => provider.id === state.learningPlatform)!;
     const cards = el('div', 'platform-grid');
     for (const provider of providers) {
-      const appEntry = demoApps.find(a => /CG|MOOC|学习通/.test(a.name) && (provider.id === 'cg' ? a.name.includes('CG') : provider.id === 'mooc' ? /MOOC/.test(a.name) : /学习通/.test(a.name)));
       const external = el('section', `card platform-card${state.learningPlatform === provider.id ? ' active' : ''}`);
       const providerLoading = provider.id === 'cg' ? state.cg.status === 'loading' : state.learningReports[provider.id]?.status === 'loading';
-      external.append(el('span', 'platform-mark', serviceGlyph(provider.category)), el('span', 'eyebrow', `LEARNING · ${provider.id.toUpperCase()}`), el('h2', '', provider.label), el('p', '', provider.subtitle), button('打开官方平台', `learning-open:${provider.id}`, 'button quiet'), button(providerLoading ? '读取中…' : '同步任务', `learning-sync:${provider.source}`, 'button primary'));
-      if (appEntry?.url) external.dataset.url = appEntry.url; cards.append(external);
+      const mark = el('span', 'platform-mark');
+      mark.append(campusIcon(provider.icon));
+      const copy = el('div', 'platform-copy');
+      copy.append(el('h2', '', provider.label), el('p', '', provider.subtitle));
+      external.append(mark, copy,
+        button('打开官方平台', `learning-open:${provider.id}`, 'button quiet'),
+        button(providerLoading ? '读取中…' : '同步任务', `learning-sync:${provider.source}`, 'button primary'));
+      cards.append(external);
     }
-    page.append(cards);
+    page.append(cards, guard);
     const filters = el('div', 'learning-filters');
     const filterLabels: [typeof state.learningFilter, string][] = [['pending', '待完成'], ['overdue', '已过期'], ['completed', '已完成'], ['all', '全部']];
     for (const [value, label] of filterLabels) { const chip = button(label, `learning-filter:${value}`, `chip${state.learningFilter === value ? ' selected' : ''}`); chip.setAttribute('aria-pressed', String(state.learningFilter === value)); filters.append(chip); }
-    const search = el('label', 'directory-search learning-search'); search.append(el('span', '', '⌕')); const input = el('input'); input.type = 'search'; input.value = state.learningQuery; input.placeholder = '搜索课程或作业'; input.setAttribute('aria-label', '搜索课程或作业'); input.dataset.learningSearch = 'true'; search.append(input); filters.append(search); page.append(filters);
+    const search = el('label', 'directory-search learning-search'); search.append(campusIcon('search')); const input = el('input'); input.type = 'search'; input.value = state.learningQuery; input.placeholder = '搜索课程或作业'; input.setAttribute('aria-label', '搜索课程或作业'); input.dataset.learningSearch = 'true'; search.append(input); filters.append(search); page.append(filters);
     const summary = el('section', 'card learning-results'); summary.append(sectionTitle('任务清单', `ASSIGNMENTS · ${active.label}`));
-    if (state.mode === 'live' && !liveReady()) summary.append(emptyState('连接校园账户后开始', '学习平台仍需单独登录，应用不会猜测你的任务。', 'go:settings'));
-    else if (state.mode === 'demo') summary.append(emptyState('此示例没有课程任务', '示例快照未包含学习平台账号，故不展示虚构任务。'));
+    if (state.mode === 'live' && !liveReady()) summary.append(emptyState('连接校园账户后开始', '连接后，请在所选平台完成登录，再同步任务。', 'go:settings'));
+    else if (state.mode === 'demo') summary.append(emptyState('此示例没有课程任务', '切换到个人账户，登录平台并同步后可查看任务。'));
     else if (state.learningPlatform === 'cg') {
       if (state.cg.status === 'error') summary.append(el('div', 'inline-error', `CG 数据未更新：${state.cg.error}`));
       const report = state.cg.data;

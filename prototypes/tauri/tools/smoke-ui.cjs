@@ -4,7 +4,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const runtime = process.env.PORTAL_BROWSER ? { executablePath: process.env.PORTAL_BROWSER } : {};
+  const browser = await chromium.launch({ ...runtime, headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();
   const errors = [];
@@ -19,7 +20,7 @@ const { chromium } = require('playwright');
   const base = process.env.NEU_PREVIEW_URL || 'http://127.0.0.1:1421';
   try {
     await page.goto(base, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /一站抵达/ }).waitFor();
+    await page.getByRole('heading', { name: '东大一号通', level: 1, exact: true }).waitFor();
     const count = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../src/services.json'), 'utf8')).length;
     const expectedDirectoryCount = count + 3;
     assert.equal(await page.locator('.catalog-results .service-card:visible').count(), expectedDirectoryCount);
@@ -53,6 +54,8 @@ const { chromium } = require('playwright');
     assert.ok(await page.locator('input[data-search="true"]').first().evaluate(element => element === document.activeElement));
     await page.locator('[data-action="go:services"]').first().click();
     await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
+    assert.equal(await page.locator('.directory-search input[data-search]').count(), 1, 'directory uses one search field');
+    assert.equal(await page.locator('.app-category:visible').count(), 1, 'the retained 教务 query shows only its matching category');
     assert.equal(await page.locator('.service-shortcut').count(), 2, 'services page exposes migrated learning and card shortcuts');
     await page.locator('.service-shortcut').filter({ hasText: '学习任务' }).click();
     await page.getByRole('heading', { name: '学习任务', exact: true }).waitFor();
@@ -67,6 +70,11 @@ const { chromium } = require('playwright');
     await page.locator('.category-chips .chip').filter({ hasText: '全部' }).first().click();
     await serviceSearch.fill('');
     assert.equal(await page.locator('.directory-grid .service-card:visible').count(), expectedDirectoryCount);
+    const detailToggle = page.getByLabel('显示详情', { exact: true });
+    await detailToggle.check();
+    assert.ok(await page.locator('.category-apps .service-details small:visible').count() >= expectedDirectoryCount);
+    await detailToggle.uncheck();
+    assert.equal(await page.locator('.category-apps .service-details small:visible').count(), 0);
     await page.screenshot({ path: path.join(output, 'services.png'), fullPage: true });
     const { savedServiceScroll, directoryWrites } = await page.evaluate(async () => {
       const grid = document.querySelector('.directory-grid');
@@ -136,7 +144,7 @@ const { chromium } = require('playwright');
     assert.equal(await page.locator('.directory-grid .service-card:visible').count(), expectedDirectoryCount + 1);
     await page.getByRole('button', { name: /打开数字党校/ }).waitFor();
     await page.locator('[data-action="go:home"]').first().click();
-    await page.getByRole('heading', { name: /校园日常/ }).waitFor();
+    await page.getByRole('heading', { name: '东大一号通', level: 1, exact: true }).waitFor();
     assert.equal(await page.locator('.data-card').count(), 4, 'demo snapshot renders the four migrated campus data cards');
     await page.locator('[data-action="go:services"]').first().click();
     await page.getByRole('heading', { name: '校园服务', exact: true }).waitFor();
@@ -150,6 +158,8 @@ const { chromium } = require('playwright');
     await page.locator('.hot-searches:visible .chip').first().waitFor();
     await page.locator('input[data-search="true"]').first().fill('no-local-match-20261203');
     await page.getByText('没有匹配结果', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-catalog-item]:visible').count(), 0, 'no unrelated result survives an empty search');
+    assert.equal(await page.locator('.service-shortcuts [data-action]:visible').count(), 4, 'static shortcuts stay usable outside filtered results');
     await page.getByRole('button', { name: /在学校智慧搜索中查询/ }).click();
     await page.locator('.notice').filter({ hasText: '浏览器预览不会导航到校园服务' }).waitFor();
     await page.locator('input[data-search="true"]').first().fill('');
@@ -633,11 +643,23 @@ const { chromium } = require('playwright');
     }
     await islandPage.setViewportSize({ width: 390, height: 844 });
     await islandPage.screenshot({ path: path.join(output, 'island-light.png') });
+    assert.equal(await islandPage.locator('.campus-actions .campus-action:visible').count(), 4);
+    assert.equal(await islandPage.locator('.featured-grid .service-card:visible').count(), 12);
+    assert.equal(await islandPage.locator('.campus-week time').count(), 7);
+    assert.equal(await islandPage.locator('.campus-week [aria-current="date"]').getAttribute('datetime'), '2026-10-26');
     const retainedIsland = await island.elementHandle();
-    for (const [tab, title] of [['日程', '课程日历'], ['服务', '校园服务'], ['学习', '学习任务'], ['更多', '更多工具'], ['首页', '一站抵达，校园日常']]) {
+    for (const [tab, title] of [['日程', '课程日历'], ['服务', '校园服务'], ['学习', '学习任务'], ['更多', '更多工具'], ['首页', '东大一号通']]) {
       await island.getByRole('button', { name: tab, exact: true }).click();
-      if (tab === '首页') await islandPage.locator('.welcome-hero h1').waitFor();
-      else await islandPage.getByRole('heading', { name: title, exact: true }).waitFor();
+      await islandPage.getByRole('heading', { name: title, exact: true }).waitFor();
+      if (tab === '学习') {
+        assert.equal(await islandPage.locator('.platform-card:visible').count(), 1);
+        assert.equal(await islandPage.locator('.platform-card.active [data-action^="learning-sync:"]:visible').count(), 1);
+        assert.ok(await islandPage.locator('.learning-results').evaluate(el => el.getBoundingClientRect().top < innerHeight / 2));
+      }
+      if (tab === '更多') {
+        assert.equal(await islandPage.locator('.more-card:visible').count(), 3);
+        assert.equal(await islandPage.locator('.more-profile').getByText('离线示例 · 非实时').count(), 1);
+      }
       assert.equal(await island.locator('[aria-current="page"]').count(), 1);
       assert.equal(await island.locator('[aria-current="page"] .nav-label').innerText(), tab);
       assert.equal(await retainedIsland.evaluate(nav => nav.isConnected), true, 'navigation keeps its island node between pages');
@@ -686,6 +708,7 @@ const { chromium } = require('playwright');
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
     const navigation = await require('./navigation-fixture.cjs')(browser, base);
+    await require('./check-mobile-nav-gesture.cjs')(browser, base);
     assert.deepEqual(navigation, {
       returnedToTop: true, retapWeekRequests: 0, retapKeptDraft: true,
       backgroundWeekRequests: 0, backgroundKeptDraft: true, inactiveWeekKeptSearchFocus: true,
@@ -699,7 +722,7 @@ const { chromium } = require('playwright');
       services: expectedDirectoryCount,
       islandLayouts,
       browser: browser.version(),
-      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'learning and card shortcuts remain reachable with a retained search query', 'exact same-time course details in both schedule views', 'same-period courses stay within separate day lanes', 'Enter and Space activate day courses and retain focus', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'NEU blue floating island: 320/390/700/850px touch targets, five-tab routing, More selection, dark theme, large text, reduced motion and simulated 34px safe area with unobscured footer', 'no external requests or page exceptions'],
+      checks: ['home', 'merged campus/local service directory and missing topic links', 'incremental indexed search keeps catalog DOM stable', 'empty results and official smart search action', 'IME composition', 'Ctrl K', 'category filter', 'learning and card shortcuts remain reachable with a retained search query', 'exact same-time course details in both schedule views', 'same-period courses stay within separate day lanes', 'Enter and Space activate day courses and retain focus', 'service query survives page navigation', 'schedule navigation issues a single week request', 'complete demo application catalog', 'demo hot-search chips', 'planner add/delete persistence', 'anonymous first and last planner event, reload persistence and cross-week selection', 'adjacent same-name local exams retain independent delete actions after reload', 'schedule offers standard paired periods, Monday-Sunday and current-time line', 'official calendar uses the native service browser contract', 'date jump requests selected week once and rejects late prior-week response', 'home requests and shows today while preserving future schedule selection', 'narrow planner viewport', 'grades page', 'card page', 'learning page', 'mocked CG/MOOC/Chaoxing sync, per-platform isolation, incremental search, account-switch clearing and stale-response rejection', 'cached dashboard field and week stale-state labeling', 'settings theme and accessibility preferences', 'mobile system dynamic accent', 'mobile layout', 'NEU blue floating island: 320/390/700/850px touch targets, five-tab routing, More selection, dark theme, large text, reduced motion and simulated 34px safe area with unobscured footer', 'five-tab touch drag at 320/390/430px', 'no external requests or page exceptions'],
     };
     fs.writeFileSync(path.join(output, 'ui-smoke.json'), JSON.stringify(evidence, null, 2));
     console.log(JSON.stringify(evidence));

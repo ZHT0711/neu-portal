@@ -44,7 +44,11 @@ export function createDirectoryModel(state: DirectoryState) {
     const raw = state.mode === 'demo' ? demoHotSearches : state.dashboard.data?.hotSearches;
     return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string' && !!item.trim()).slice(0, 8) : [];
   }
-  function filteredServices(): readonly Service[] { return searchIndexedServices(dynamicServiceIndex, state.query, state.category === '全部' ? '' : state.category); }
+  function filteredServices(): readonly Service[] {
+    // A demo/account transition may replace the catalog before categories are rendered.
+    indexedServiceCatalog();
+    return searchIndexedServices(dynamicServiceIndex, state.query, state.category === '全部' ? '' : state.category);
+  }
 
   function resultSummary(count: number): string {
     return `${count} 项 · ${state.mode === 'demo' ? '离线示例目录' : state.dashboard.data?.apps ? '门户目录与本地专题' : '本地服务目录'}`;
