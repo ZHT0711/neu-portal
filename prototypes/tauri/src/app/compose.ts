@@ -73,7 +73,11 @@ export function startApp() {
   const { renderSchedule } = createScheduleView({ liveReady, loadWeek, localAgenda, render, selectDay, selectOccurrence, selectScheduleDate, state, withSource });
 
   // Only the composition root knows every route.
-  const pages: Record<Page, () => HTMLElement> = { home: renderHome, schedule: renderSchedule, services: renderServices, learning: renderLearning, grades: renderGrades, card: renderCardPage, settings: renderSettings, more: renderMore };
+  const pages: Record<Page, () => HTMLElement> = { home: renderHome, schedule: renderSchedule, services: renderServices, learning: renderLearning, grades: renderGrades, card: renderCardPage, settings: renderSettings,
+    more: () => renderMore({
+      user: state.mode === 'demo' || liveReady() ? profile() : null,
+      demo: state.mode === 'demo', connected: liveReady(), stale: dashboardFieldIsStale('profile'),
+    }), };
   const shell = createShell({ app, desktop, effectiveAccent, effectiveTheme, pages, refreshLearningResults, refreshServiceViewport, resetViewport, scheduleServiceWindowRefresh, searchBox, state });
 
   // Register commands before connecting delegated events and restoring the session.

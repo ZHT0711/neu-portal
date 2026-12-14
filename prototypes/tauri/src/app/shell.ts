@@ -1,6 +1,9 @@
 import { el, button } from '../ui/elements.ts';
+import { bindMobileNavGesture } from '../ui/mobile-nav-gesture.ts';
 import type { Page } from '../state/routes.ts';
 import type { AppState } from '../state/model.ts';
+
+import { campusIcon } from '../ui/campus-icon.ts';
 
 interface Ports {
   app: HTMLDivElement;
@@ -36,12 +39,18 @@ export function createShell(
     rail.append(account, support); return rail;
   }
   function renderHeader(): HTMLElement {
-    const top = el('header', 'topbar'); const crumb = el('div', 'topbar-left'); crumb.append(el('span', 'breadcrumb', '东北大学'), el('span', 'breadcrumb-sep', '/'), el('span', 'breadcrumb-current', pageTitle()));
+    const top = el('header', 'topbar');
+    top.dataset.page = state.page;
+    const mobile = el('div', 'campus-title');
+    mobile.setAttribute('aria-hidden', 'true'); // Each page already has a semantic h1.
+    mobile.append(el('strong', '', state.page === 'home' ? '东大一号通' : pageTitle()), el('span', '', '第三方校园客户端'));
+    const crumb = el('div', 'topbar-left'); crumb.append(el('span', 'breadcrumb', '东北大学'), el('span', 'breadcrumb-sep', '/'), el('span', 'breadcrumb-current', pageTitle()));
     const tools = el('div', 'topbar-tools'); tools.append(searchBox());
-    const theme = button(effectiveTheme() === 'light' ? '☾' : '☼', 'theme', 'icon-button'); theme.setAttribute('aria-label', effectiveTheme() === 'light' ? '切换深色主题' : '切换浅色主题'); theme.title = theme.getAttribute('aria-label')!;
-    const demo = button(state.mode === 'demo' ? '退出示例' : '离线示例', 'toggle-demo', 'demo-toggle'); demo.setAttribute('aria-pressed', String(state.mode === 'demo')); tools.append(theme, demo); top.append(crumb, tools); return top;
+    const theme = button('', 'theme', 'icon-button');
+    theme.append(campusIcon(effectiveTheme() === 'light' ? 'moon' : 'sun')); theme.setAttribute('aria-label', effectiveTheme() === 'light' ? '切换深色主题' : '切换浅色主题'); theme.title = theme.getAttribute('aria-label')!;
+    const demo = button(state.mode === 'demo' ? '退出示例' : '离线示例', 'toggle-demo', 'demo-toggle'); demo.setAttribute('aria-pressed', String(state.mode === 'demo')); tools.append(theme, demo); top.append(crumb, mobile, tools); return top;
   }
-  function pageTitle(): string { return ({ home: '今日总览', schedule: '课程日历', services: '校园服务', learning: '学习任务', grades: '成绩记录', card: '校园卡', settings: '账户设置', more: '更多工具' } as const)[state.page]; }
+  function pageTitle(): string { return ({ home: '今日总览', schedule: '课程日历', services: '校园服务', learning: '学习任务', grades: '成绩记录', card: '校园卡', settings: '账户与设置', more: '更多工具' } as const)[state.page]; }
   function mobileNavIcon(page: Page): SVGSVGElement {
     const paths: Partial<Record<Page, string[]>> = {
       home: ['m3 10 9-7 9 7', 'M5 9v11h5v-6h4v6h5V9'],
@@ -63,6 +72,7 @@ export function createShell(
       for (const [name, page] of [['首页', 'home'], ['日程', 'schedule'], ['服务', 'services'], ['学习', 'learning'], ['更多', 'more']] as const) {
         const item = navItem(name, page, '', true); item.querySelector('.nav-icon')!.replaceChildren(mobileNavIcon(page)); nav.append(item);
       }
+      bindMobileNavGesture(nav);
     }
     let selected = 0;
     for (const [index, item] of Array.from(nav.children).entries()) {
@@ -88,7 +98,7 @@ export function createShell(
     document.documentElement.style.setProperty('--accent', effectiveAccent());
     const rail = renderNav(); const column = el('div', 'main-column'); column.append(renderHeader());
     const main = el('main', 'main-content'); main.id = 'main-content'; main.tabIndex = -1; const banner = renderNotice(); if (banner) main.append(banner);
-    main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '本机优先 · 明示数据来源')); column.append(main, footer);
+    main.append(pages[state.page]()); const footer = el('footer', 'app-footer'); footer.append(el('span', '', '东北大学 · 自强不息，知行合一'), el('span', '', '第三方校园客户端 · 非校方出品')); column.append(main, footer);
     const nav = renderMobileNav(); const shell = app.querySelector<HTMLElement>('.app-shell');
     if (shell) {
       // Leave navigation connected: moving it would drop keyboard focus and reset its transition.
