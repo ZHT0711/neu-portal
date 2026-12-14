@@ -193,9 +193,7 @@ pub(crate) fn read_native_state(app: &AppHandle) -> Result<StoredState, String> 
     json.clear();
     let mut state = decoded?;
     state.cookies = reject_untrusted_cookies(state.cookies);
-    if !state.cookies.iter().any(is_auth_cookie) {
-        state.profile = None;
-    }
+    // Keep the native account binding. LocalStateView redacts expired sessions.
     if state.access_mode.is_empty() {
         state.access_mode = "auto".into();
     }
@@ -387,9 +385,14 @@ pub(crate) async fn open_cas_login(
     plugin: State<'_, NativeSessionPlugin>,
 ) -> Result<(), String> {
     trusted_local_main(&window)?;
+    let revision = crate::begin_session_change()?;
+    let _serial = crate::SESSION_OPERATIONS.lock().await;
     let state = read_native_state(&app)?;
     if !state.cookies.is_empty() {
         restore_webview_cookies(&plugin, &window, &state.cookies).await?;
+    }
+    if revision != SESSION_REVISION.load(Ordering::SeqCst) {
+        return Err("认证操作已取消".into());
     }
     plugin
         .0
@@ -411,7 +414,7 @@ pub(crate) async fn capture_login_state(
 ) -> Result<MobileLocalState, String> {
     trusted_local_main(&window)?;
     crate::browser_data::cancel_all();
-    let revision = SESSION_REVISION.fetch_add(1, Ordering::SeqCst) + 1;
+    let revision = crate::begin_session_change()?;
     let _serial = crate::SESSION_OPERATIONS.lock().await;
     let cookies = read_webview_cookies(&plugin, &window).await?;
     if !cookies.iter().any(is_auth_cookie) {
@@ -445,34 +448,35 @@ pub(crate) async fn clear_local_session(
     plugin: State<'_, NativeSessionPlugin>,
 ) -> Result<MobileLocalState, String> {
     trusted_local_main(&window)?;
-    crate::SESSION_REVISION.fetch_add(1, Ordering::SeqCst);
+    let revision = crate::begin_session_change()?;
     crate::browser_data::cancel_all();
     let _serial = crate::SESSION_OPERATIONS.lock().await;
-    // Stop native pages before clearing the store so a closing document cannot
-    // retain a session Cookie omitted from the persisted Rust snapshot.
+    // Persist logout before awaiting any WebView callback. A failed or stalled
+    // cleanup must never leave a password available for the next cold start.
+    let state = read_native_state(&app).unwrap_or_default();
+    let cleared = StoredState {
+        data: durable_non_account_data(&state.data),
+        ..StoredState::default()
+    };
+    crate::write_current_state(&app, &cleared, revision)?;
+    let mut view = MobileLocalState::from(&cleared);
     for command in ["closeService", "closeLogin", "clearCookies"] {
-        plugin
+        if plugin
             .0
             .run_mobile_plugin_async::<()>(command, ())
             .await
-            .map_err(|_| "无法停止网页或清除校园 WebView Cookie".to_string())?;
+            .is_err()
+        {
+            view.sync_error = Some("本机会话已清除，网页数据未完全清理，请重试。".into());
+            view.recovery = Some(crate::Recovery::Manual);
+        }
     }
-    let _guard = crate::SESSION_WRITE
-        .lock()
-        .map_err(|_| "会话保存锁不可用")?;
-    let state = read_native_state(&app).unwrap_or_default();
-    let durable = durable_non_account_data(&state.data);
-    let cleared = StoredState {
-        data: durable,
-        ..StoredState::default()
-    };
-    write_native_state(&app, &cleared)?;
     for (label, remote) in app.webview_windows() {
         if label != "main" {
             let _ = remote.close();
         }
     }
-    Ok(MobileLocalState::from(&cleared))
+    Ok(view)
 }
 
 #[cfg(test)]

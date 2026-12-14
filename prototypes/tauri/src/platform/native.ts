@@ -11,7 +11,7 @@ type BrowserCollectionArgs = { label: string; target: BrowserSource | 'card'; ar
 export interface PortalDashboard { profile?: unknown; news?: unknown; todos?: unknown; dataCards?: unknown; apps?: unknown; services?: unknown; hotSearches?: unknown; errors?: unknown; staleFields?: string[] }
 export type PortalWeek = CourseOccurrence[];
 interface LocalCache { preferences?: Record<string, unknown>; portalCache?: PortalDashboard | null; weekCache?: Record<string, CourseOccurrence[]>; gradeCache?: PortalGradeReport | null; events?: unknown[] }
-export interface LocalState { hasSession: boolean; profile: unknown; syncError?: string | null; data?: LocalCache | null; accessMode?: AccessMode; vpnOn?: boolean }
+export interface LocalState { hasSession: boolean; recovery?: 'pending' | 'manual'; profile: unknown; syncError?: string | null; data?: LocalCache | null; accessMode?: AccessMode; vpnOn?: boolean }
 export interface PortalGradeReport { semesters: GradeSemester[]; failedTerms: string[]; termErrors?: Record<string, string> | string[] }
 type AuthOutcome = string | { requiresSecondAuth?: boolean; message?: string };
 interface AuthResult { result: AuthOutcome; state: LocalState }

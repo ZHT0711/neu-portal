@@ -26,7 +26,10 @@ export function createAccountEffects(
     try {
       let incoming: LocalState;
       try { incoming = await call('capture_login_state'); }
-      catch { incoming = await call('refresh_portal_session'); }
+      catch {
+        if (!isCurrentSessionRequest(request)) return;
+        incoming = await call('refresh_portal_session');
+      }
       if (!isCurrentSessionRequest(request)) return;
       hydrateLocal(incoming);
       state.notice = state.local?.syncError || (state.local?.hasSession ? '校园会话已安全刷新。' : '尚未发现有效会话，请在官方认证页完成登录。'); state.tone = state.local?.syncError ? 'error' : 'good';
@@ -38,8 +41,10 @@ export function createAccountEffects(
   }
   async function openCas(): Promise<void> {
     if (!desktop) { notice('浏览器预览不打开认证窗口；请在 Windows 桌面应用中登录。'); return; }
-    try { await call('open_cas_login'); notice('学校官方认证页已打开。完成认证后点击“刷新校园数据”以安全读取会话。', 'good'); }
-    catch (error) { notice(errText(error), 'error'); }
+    const request = nextSession();
+    try { await call('open_cas_login'); if (isCurrentSessionRequest(request)) notice('学校官方认证页已打开。完成认证后点击“刷新校园数据”以安全读取会话。', 'good'); }
+    catch (error) { if (isCurrentSessionRequest(request)) notice(errText(error), 'error'); }
+    finally { if (isCurrentSessionRequest(request)) setBusy(false); }
   }
   async function clearSession(): Promise<void> {
     if (!desktop || !window.confirm('清除此设备的加密会话，并关闭相关校园服务窗口？')) return;
@@ -48,7 +53,9 @@ export function createAccountEffects(
     try {
       const local = await call('clear_local_session');
       if (!isCurrentSessionRequest(request)) return;
-      state.local = local; resetAccountData(); notice('本机加密会话已清除。', 'good');
+      state.local = local; resetAccountData();
+      state.captcha = null; state.sms = null; state.authChallenge = ''; state.remember = false;
+      notice(local.syncError || '本机加密会话已清除。', local.syncError ? 'error' : 'good');
     } catch (error) { if (isCurrentSessionRequest(request)) notice(errText(error), 'error'); }
     finally { if (isCurrentSessionRequest(request)) setBusy(false); }
   }

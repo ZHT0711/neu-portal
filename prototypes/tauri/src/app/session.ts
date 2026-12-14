@@ -52,7 +52,7 @@ export function createSession({ applyPreferences, state }: Ports) {
     if (Array.isArray(data?.events)) state.events = data.events.map(parsePlannerEvent).filter(event => event.id && event.name && /^\d{4}-\d{2}-\d{2}$/.test(event.dateIso));
   }
 
-  function liveReady(): boolean { return state.mode === 'live' && !!state.local?.hasSession; }
+  function liveReady(): boolean { return state.mode === 'live' && !!state.local?.hasSession && !state.local.recovery; }
   function isCurrentIdentityRequest(epoch: number, scope: string): boolean { return epoch === accountEpoch && scope === accountScope; }
   function isCurrentAccountRequest(epoch: number, scope: string, key: AccountRequestKey, generation: number): boolean {
     return isCurrentIdentityRequest(epoch, scope) && generation === accountRequestGenerations[key] && liveReady();
