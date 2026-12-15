@@ -1,0 +1,109 @@
+name: Tauri 0.1.0-rc.1 delivery
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/tauri-rc-0.1.0-rc.1.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tauri-rc-0.1.0-rc.1.yml']
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: publish-tauri-0.1.0-rc.1
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ZHT0711/neu-portal
+  SOURCE_SHA: '8a2712099d231372ded82e1c024e4e5ed92d5814'
+  SOURCE_RUN: '49246756967'
+  RC_TAG: 'tauri-v0.1.0-rc.1'
+  PREFIX: 'neuportal-8a2712099d23-49246756967-1'
+  APK_SHA: '179034847caa31c6086eae90750313fe3941e25347ec36c3786a64005670edab'
+  IPA_SHA: '725a4f4f3b52b1414731fffc3a0ffc6cd3c9ccb9d85cb05977e41e0370154f85'
+
+jobs:
+  verify:
+    if: github.repository == 'ZHT0711/neu-portal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the exact two mobile packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tauri-rc"
+          cd "$RUNNER_TEMP/tauri-rc"
+          gh run view "$SOURCE_RUN" --json conclusion,event,headBranch,headSha |
+            jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .event == "schedule" and .headBranch == "main" and .headSha == $sha'
+          gh run download "$SOURCE_RUN" --name tauri-nightly-candidate
+          test "$(cat "$PREFIX-SOURCE_SHA.txt")" = "$SOURCE_SHA"
+          printf '%s  %s\n%s  %s\n' "$APK_SHA" "$PREFIX-android-arm64-debug.apk" "$IPA_SHA" "$PREFIX-ios-unsigned.ipa" | sha256sum --check --strict
+
+  publish:
+    if: github.repository == 'ZHT0711/neu-portal' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the original build again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tauri-rc"
+          cd "$RUNNER_TEMP/tauri-rc"
+          gh run view "$SOURCE_RUN" --json conclusion,event,headBranch,headSha |
+            jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .event == "schedule" and .headBranch == "main" and .headSha == $sha'
+          gh run download "$SOURCE_RUN" --name tauri-nightly-candidate
+          test "$(cat "$PREFIX-SOURCE_SHA.txt")" = "$SOURCE_SHA"
+          printf '%s  %s\n%s  %s\n' "$APK_SHA" "$PREFIX-android-arm64-debug.apk" "$IPA_SHA" "$PREFIX-ios-unsigned.ipa" | sha256sum --check --strict
+      - name: Publish the candidate with exactly two verified binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tauri-rc"
+          if gh release view "$RC_TAG" --json isDraft >/dev/null 2>&1; then
+            echo 'Candidate tag already has a release. Refusing to replace it.' >&2
+            exit 1
+          fi
+          apk=neuportal-tauri-0.1.0-rc.1-android-arm64.apk
+          ipa=neuportal-tauri-0.1.0-rc.1-ios-unsigned.ipa
+          mv -- "$PREFIX-android-arm64-debug.apk" "$apk"
+          mv -- "$PREFIX-ios-unsigned.ipa" "$ipa"
+          url="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$RC_TAG"
+          cat > "$RUNNER_TEMP/tauri-rc-notes.md" <<EOF
+          智慧东大 Tauri 首个移动候选版，供真机测试。
+          
+          - [Android ARM64 APK]($url/$apk)：调试签名；覆盖旧测试包前先确认签名兼容并备份数据。
+          - [iPhone IPA]($url/$ipa)：未签名，需自行签名后安装。
+          
+          包括智慧东大风格界面、可拖动的底栏选择，以及用户选择记住账号后的会话恢复。真机校园登录尚未验证。
+          
+          [源码 $SOURCE_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$SOURCE_SHA) · [构建和检查]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$SOURCE_RUN)
+          EOF
+          {
+            printf '\n<details><summary>SHA-256 校验</summary>\n\n~~~text\n'
+            sha256sum -- "$apk" "$ipa"
+            printf '~~~\n\n</details>\n'
+          } >> "$RUNNER_TEMP/tauri-rc-notes.md"
+          gh release create "$RC_TAG" --target "$SOURCE_SHA" --draft --prerelease --latest=false \
+            --title '智慧东大 · Tauri 0.1.0-rc.1' --notes-file "$RUNNER_TEMP/tauri-rc-notes.md"
+          gh release upload "$RC_TAG" "$apk" "$ipa"
+          gh api --paginate "repos/$GH_REPO/releases" |
+            jq -s -e --arg tag "$RC_TAG" --arg apk "$apk" --arg ipa "$ipa" --arg as "sha256:$APK_SHA" --arg is "sha256:$IPA_SHA" '
+              [.[][] | select(.tag_name == $tag)] | length == 1 and
+              (.[0] | .draft and .prerelease and (.assets|length == 2) and
+                any(.assets[]; .name == $apk and .state == "uploaded" and .digest == $as) and
+                any(.assets[]; .name == $ipa and .state == "uploaded" and .digest == $is))'
+          gh release edit "$RC_TAG" --draft=false --prerelease --latest=false
+          gh release view "$RC_TAG" --json url,isDraft,isPrerelease,assets |
+            jq -e '.isDraft == false and .isPrerelease and (.assets|length == 2)'
